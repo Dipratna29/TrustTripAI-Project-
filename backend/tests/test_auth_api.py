@@ -15,6 +15,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
+import requests
+
 from PIL import Image
 from werkzeug.security import generate_password_hash
 
@@ -659,3 +661,143 @@ class PasswordPolicyUnitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+VERIFY_SID = "VA" + "0" * 32
+
+
+class FakeTwilioVerify:
+    """In-memory stand-in for the Twilio Verify REST API (codes are created on 'Twilio's' side)."""
+
+    def __init__(self):
+        self.codes, self.started, self.down = {}, [], False
+
+    def post(self, url, data=None, auth=None, timeout=None):
+        if self.down:
+            raise requests.ConnectionError("down")
+        assert url.startswith(f"https://verify.twilio.com/v2/Services/{VERIFY_SID}/"), url
+        resp = MagicMock()
+        if url.endswith("/Verifications"):
+            code = f"{715300 + len(self.started):06d}"
+            self.codes[data["To"]] = code
+            self.started.append((data["To"], data["Channel"]))
+            resp.status_code, resp.json.return_value = 201, {"sid": "VE1", "status": "pending"}
+        elif data["To"] not in self.codes:
+            resp.status_code, resp.json.return_value = 404, {"code": 20404}
+        elif data["Code"] == self.codes[data["To"]]:
+            del self.codes[data["To"]]  # approved verifications are consumed
+            resp.status_code, resp.json.return_value = 200, {"status": "approved"}
+        else:
+            resp.status_code, resp.json.return_value = 200, {"status": "pending"}
+        return resp
+
+
+class TwilioVerifyTests(AuthTestBase):
+    """With TWILIO_VERIFY_SERVICE_SID set, Twilio generates, texts and checks the codes."""
+    PHONE = "+919876543210"
+
+    def setUp(self):
+        super().setUp()
+        self.twilio = FakeTwilioVerify()
+        self.extra = [
+            patch.dict(os.environ, {"TWILIO_VERIFY_SERVICE_SID": VERIFY_SID, "TWILIO_PHONE_NUMBER": ""}),
+            patch.object(sms_service.requests, "post", side_effect=self.twilio.post),
+            patch("services.admin_event_service.record_system_event", return_value=True),
+        ]
+        for p in self.extra:
+            p.start()
+        self.token = self.signed_in()
+
+    def tearDown(self):
+        for p in reversed(self.extra):
+            p.stop()
+        super().tearDown()
+
+    def verify(self, code):
+        return self.client.post("/auth/password-reset/verify", json={"phone": self.PHONE, "code": code})
+
+    def test_reset_uses_verify_and_never_stores_the_code(self):
+        self.assertEqual(self.client.post("/auth/password-reset/request", json={"phone": self.PHONE}).status_code, 200)
+        self.assertEqual(self.twilio.started, [(self.PHONE, "sms")])
+        self.assertEqual(self.sent_codes, [])  # the plain-SMS path was not used
+        row = self.db.tables["password_reset_codes"][0]
+        self.assertEqual(row["code_hash"], prs.VERIFY_MARKER)
+        res = self.verify(self.twilio.codes[self.PHONE])
+        self.assertEqual(res.status_code, 200, res.get_json())
+        reset_token = res.get_json()["reset_token"]
+        res = self.client.post("/auth/password-reset/complete", json={
+            "reset_token": reset_token, "new_password": NEW_STRONG, "confirm_password": NEW_STRONG})
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(self.login(password=NEW_STRONG).status_code, 200)
+
+    def test_wrong_codes_count_attempts_and_lock(self):
+        self.client.post("/auth/password-reset/request", json={"phone": self.PHONE})
+        first = self.verify("000000")
+        self.assertIn("4 attempts left", first.get_json()["message"])
+        for _ in range(prs.MAX_ATTEMPTS - 1):
+            self.verify("000000")
+        self.assertEqual(self.verify(self.twilio.codes[self.PHONE]).status_code, 400)
+
+    def test_twilio_outage_on_check_does_not_use_up_an_attempt(self):
+        self.client.post("/auth/password-reset/request", json={"phone": self.PHONE})
+        code = self.twilio.codes[self.PHONE]
+        self.twilio.down = True
+        res = self.verify(code)
+        self.assertEqual((res.status_code, res.get_json()["error"]), (502, "sms_failed"))
+        self.assertEqual(self.db.tables["password_reset_codes"][0]["attempts"], 0)
+        self.twilio.down = False
+        self.assertEqual(self.verify(code).status_code, 200)
+
+    def test_send_failure_reports_sms_failed(self):
+        self.twilio.down = True
+        res = self.client.post("/auth/password-reset/request", json={"phone": self.PHONE})
+        self.assertEqual((res.status_code, res.get_json()["error"]), (502, "sms_failed"))
+
+    def test_phone_verification_uses_verify(self):
+        h = self.auth(self.token)
+        self.assertEqual(self.client.post("/auth/phone/verify/request", headers=h).status_code, 200)
+        self.assertEqual(self.twilio.started[-1], (self.PHONE, "sms"))
+        bad = self.client.post("/auth/phone/verify/confirm", headers=h, json={"code": "000000"})
+        self.assertEqual(bad.status_code, 400)
+        res = self.client.post("/auth/phone/verify/confirm", headers=h, json={"code": self.twilio.codes[self.PHONE]})
+        self.assertEqual(res.status_code, 200, res.get_json())
+
+
+class TwilioVerifyConfigTests(unittest.TestCase):
+    BASE = {"SMS_MODE": "auto", "ENVIRONMENT": "production", "TWILIO_ACCOUNT_SID": "ACtest",
+            "TWILIO_AUTH_TOKEN": "secret", "TWILIO_PHONE_NUMBER": "", "TWILIO_MESSAGING_SERVICE_SID": ""}
+
+    def test_verify_alone_is_a_valid_configuration(self):
+        with patch.dict(os.environ, {**self.BASE, "TWILIO_VERIFY_SERVICE_SID": VERIFY_SID}):
+            self.assertIsNone(sms_service.validate_configuration())
+            self.assertTrue(sms_service.verify_configured())
+
+    def test_malformed_service_sid_is_reported(self):
+        with patch.dict(os.environ, {**self.BASE, "TWILIO_VERIFY_SERVICE_SID": "MG123"}):
+            self.assertIn("TWILIO_VERIFY_SERVICE_SID", sms_service.validate_configuration())
+
+    def test_simulate_mode_never_calls_verify(self):
+        with patch.dict(os.environ, {**self.BASE, "ENVIRONMENT": "development", "SMS_MODE": "simulate",
+                                     "TWILIO_VERIFY_SERVICE_SID": VERIFY_SID}):
+            self.assertFalse(sms_service.verify_configured())
+
+    def test_rejection_alert_carries_twilio_code(self):
+        resp = MagicMock(status_code=400)
+        resp.json.return_value = {"code": 60200}
+        with patch.dict(os.environ, {**self.BASE, "TWILIO_VERIFY_SERVICE_SID": VERIFY_SID}), \
+                patch.object(sms_service.requests, "post", return_value=resp), \
+                patch("services.admin_event_service.record_system_event", return_value=True) as alert:
+            result = sms_service.verify_start("+919876543210", "password reset")
+        self.assertEqual((result.sent, result.error), (False, "provider_error_60200"))
+        self.assertEqual(alert.call_args.kwargs["metadata"]["error_code"], "provider_error_60200")
+
+    def test_trial_welcome_sms_rejection_raises_no_alert(self):
+        resp = MagicMock(status_code=400)
+        resp.json.return_value = {"code": 572006}
+        env = {**self.BASE, "TWILIO_PHONE_NUMBER": "+15005550006"}
+        with patch.dict(os.environ, env), patch.object(sms_service.requests, "post", return_value=resp), \
+                patch("services.admin_event_service.record_system_event", return_value=True) as alert:
+            self.assertFalse(sms_service.send_welcome_sms("+919876543210", "Asha")[0])
+            alert.assert_not_called()
+            sms_service.send_sms("+919876543210", "hello", purpose="password reset")
+            alert.assert_called_once()

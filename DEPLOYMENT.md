@@ -95,7 +95,7 @@ Important:
 | Feature | What to configure | Without it |
 | --- | --- | --- |
 | Android push notifications | Firebase project → Android app `com.trusttrip.app` → download `google-services.json`; `eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment preview --environment production`; `eas credentials` → Android → upload the **FCM V1 service-account key**. Rebuild the APK. | In-app notifications and local alerts still work; remote push tokens can't be created ("Default FirebaseApp is not initialized"). |
-| SMS (password reset, welcome) | Render env: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` (or `TWILIO_MESSAGING_SERVICE_SID`). Indian numbers need a DLT-registered sender/template on Twilio. | Reset requests return the generic message but no code is sent; an admin "SMS delivery failing" alert is raised. |
+| SMS (password reset, phone verification, welcome) | Render env: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_MODE=twilio`, and `TWILIO_VERIFY_SERVICE_SID` (Twilio Console → Verify → Services; Twilio generates, texts and checks the codes, works on trial accounts and handles Indian DLT). `TWILIO_PHONE_NUMBER` (or `TWILIO_MESSAGING_SERVICE_SID`) is only needed for the welcome SMS, which trial accounts cannot send. | Reset requests return the generic message but no code is sent; an admin "SMS delivery failing" alert is raised. |
 | Cloud OCR fallback | `OCR_SPACE_API_KEY` (free key from ocr.space) | Visual translation uses on-device ML Kit only (requires the native APK). |
 | Admin real-time updates | Migration 004 adds `admin_events` to the `supabase_realtime` publication | The admin site polls every 20 s. |
 

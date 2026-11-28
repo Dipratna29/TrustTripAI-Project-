@@ -9,6 +9,11 @@ Providers (SMS_MODE env):
                  ENVIRONMENT=development (local testing). Refused when ENVIRONMENT=production.
   * "auto"     - (default) Twilio when configured, otherwise status="not_configured".
 
+One-time codes use Twilio Verify when TWILIO_VERIFY_SERVICE_SID is set (with TWILIO_ACCOUNT_SID and
+TWILIO_AUTH_TOKEN): Twilio generates, texts and checks the code. This works on trial accounts, which
+may not send custom message bodies (error 572006), and Verify handles Indian DLT registration.
+Without it, codes are generated here and sent as a normal SMS.
+
 A result is only `sent=True` when the provider accepted the message. Simulation is never
 reported as sent. Failures raise a deduplicated SYSTEM alert in the admin notification center.
 
@@ -32,6 +37,8 @@ logger = logging.getLogger(__name__)
 
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 TWILIO_TIMEOUT_SECONDS = 10
+TRIAL_TEMPLATE_ONLY = "572006"  # trial accounts may only send Twilio's predefined templates
+VERIFY_URL = "https://verify.twilio.com/v2/Services/{sid}/{resource}"
 
 
 @dataclass
@@ -53,12 +60,19 @@ def _cfg():
         "token": os.environ.get("TWILIO_AUTH_TOKEN", "").strip(),
         "from": os.environ.get("TWILIO_PHONE_NUMBER", "").strip(),
         "msid": os.environ.get("TWILIO_MESSAGING_SERVICE_SID", "").strip(),
+        "verify_sid": os.environ.get("TWILIO_VERIFY_SERVICE_SID", "").strip(),
     }
 
 
 def twilio_configured() -> bool:
     c = _cfg()
     return bool(c["sid"] and c["token"] and (c["from"] or c["msid"]))
+
+
+def verify_configured() -> bool:
+    """Twilio Verify sends and checks one-time codes (not used in simulate mode)."""
+    c = _cfg()
+    return c["mode"] != "simulate" and bool(c["sid"] and c["token"] and c["verify_sid"])
 
 
 def validate_configuration() -> Optional[str]:
@@ -68,6 +82,10 @@ def validate_configuration() -> Optional[str]:
         return "SMS_MODE must be auto, twilio or simulate"
     if c["mode"] == "simulate":
         return "SMS simulation is not allowed in production" if c["env"] == "production" else None
+    if c["verify_sid"] and not re.fullmatch(r"VA[0-9a-fA-F]{32}", c["verify_sid"]):
+        return "TWILIO_VERIFY_SERVICE_SID must look like VA followed by 32 hex characters"
+    if verify_configured():
+        return None
     if not twilio_configured():
         return "Twilio is not configured (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER)"
     if c["from"] and not E164.match(c["from"]):
@@ -166,7 +184,8 @@ def send_sms(to_phone: str, message: str, purpose: str = "general") -> SmsResult
     code = str(err.get("code") or resp.status_code)
     logger.warning("Twilio rejected %s SMS to %s: code=%s", purpose, mask_phone(to), code)
     result = SmsResult(False, "failed", error=f"provider_error_{code}")
-    _alert_failure(result, purpose)
+    if not (purpose == "welcome" and code == TRIAL_TEMPLATE_ONLY):
+        _alert_failure(result, purpose)
     return result
 
 
@@ -228,3 +247,71 @@ def verify_otp_hash(candidate_otp: str, stored_hash: str, expires_at: Optional[A
     if otp_matches(candidate_otp, stored_hash, context):
         return True, "Code verified"
     return False, "Invalid code"
+
+
+# ---------------------------------------------------------------------------
+# Twilio Verify (one-time codes generated and checked by Twilio)
+# ---------------------------------------------------------------------------
+
+def _verify_post(resource: str, data: dict):
+    c = _cfg()
+    return requests.post(
+        VERIFY_URL.format(sid=c["verify_sid"], resource=resource),
+        data=data,
+        auth=(c["sid"], c["token"]),
+        timeout=TWILIO_TIMEOUT_SECONDS,
+    )
+
+
+def _provider_code(resp) -> str:
+    try:
+        return str((resp.json() or {}).get("code") or resp.status_code)
+    except ValueError:
+        return str(resp.status_code)
+
+
+def verify_start(to_phone: str, purpose: str = "verification") -> SmsResult:
+    """Ask Twilio Verify to text a new code. The code never passes through this server."""
+    to = normalize_e164(to_phone)
+    if not to:
+        return SmsResult(False, "invalid_number", error="Phone number must be in international format, e.g. +919876543210")
+    if not verify_configured():
+        result = SmsResult(False, "not_configured", error="Twilio Verify is not configured")
+        _alert_failure(result, purpose)
+        return result
+    try:
+        resp = _verify_post("Verifications", {"To": to, "Channel": "sms"})
+    except requests.RequestException as exc:
+        result = SmsResult(False, "failed", error="timeout" if isinstance(exc, requests.Timeout) else type(exc).__name__)
+        logger.warning("Twilio Verify unreachable for %s code to %s: %s", purpose, mask_phone(to), result.error)
+        _alert_failure(result, purpose)
+        return result
+    if resp.status_code in (200, 201):
+        logger.info("Twilio Verify sent %s code to %s", purpose, mask_phone(to))
+        return SmsResult(True, "sent", provider_id=(resp.json() or {}).get("sid"))
+    code = _provider_code(resp)
+    logger.warning("Twilio Verify rejected %s code to %s: code=%s", purpose, mask_phone(to), code)
+    result = SmsResult(False, "failed", error=f"provider_error_{code}")
+    _alert_failure(result, purpose)
+    return result
+
+
+def verify_check(to_phone: str, code: str) -> Optional[bool]:
+    """True when Twilio Verify approves the code, False when it is wrong or no longer valid,
+    None when Twilio could not be reached (the caller should not count that as a wrong attempt)."""
+    to = normalize_e164(to_phone)
+    if not to or not verify_configured():
+        return None
+    try:
+        resp = _verify_post("VerificationCheck", {"To": to, "Code": code})
+    except requests.RequestException as exc:
+        logger.warning("Twilio Verify check unreachable for %s: %s", mask_phone(to), type(exc).__name__)
+        return None
+    if resp.status_code in (200, 201):
+        return (resp.json() or {}).get("status") == "approved"
+    # 404 / 20404: the verification expired, was already approved, or never existed.
+    # 429 / 60202: too many wrong checks. Both simply mean "this code is not valid".
+    if resp.status_code in (404, 429):
+        return False
+    logger.warning("Twilio Verify check failed for %s: code=%s", mask_phone(to), _provider_code(resp))
+    return None

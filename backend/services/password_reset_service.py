@@ -28,7 +28,9 @@ from config import Config
 from database import get_supabase
 from services import passwords, session_service, validators
 from services.rate_limit import Cooldown, RateLimiter
-from services.sms_service import mask_phone, otp_matches, send_otp_sms, validate_configuration
+from services.sms_service import (
+    mask_phone, otp_matches, send_otp_sms, validate_configuration, verify_check, verify_configured, verify_start,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,8 @@ MAX_CODES_PER_HOUR = 5
 RESET_TOKEN_MAX_AGE = 10 * 60
 PURPOSE_RESET = "password_reset"
 PURPOSE_PHONE = "phone_verify"
+# Stored in place of a code hash when Twilio Verify generated the code (this server never sees it)
+VERIFY_MARKER = "twilio_verify"
 
 GENERIC_REQUEST_MESSAGE = (
     "If an account uses this number, a 6-digit code has been sent to it by SMS. It expires in 5 minutes."
@@ -158,8 +162,12 @@ def _issue_code(sb, user: Dict[str, Any], phone: str, purpose: str) -> None:
 
     label = "password reset" if purpose == PURPOSE_RESET else "phone verification"
     context = f"{purpose}:{user['user_id']}"
-    result, code_hash, expires_at = send_otp_sms(phone, user.get("name"), purpose=label,
-                                                 minutes=CODE_TTL_MINUTES, context=context)
+    if verify_configured():
+        result = verify_start(phone, purpose=label)
+        code_hash, expires_at = VERIFY_MARKER, now + timedelta(minutes=CODE_TTL_MINUTES)
+    else:
+        result, code_hash, expires_at = send_otp_sms(phone, user.get("name"), purpose=label,
+                                                     minutes=CODE_TTL_MINUTES, context=context)
     if not _delivered(result):
         logger.error("%s SMS not delivered to %s (%s)", label, mask_phone(phone), result.status)
         if result.status == "not_configured":
@@ -197,8 +205,16 @@ def _check_code(sb, user_id: int, purpose: str, code: str, target_phone: Optiona
             "This code has expired. Request a new code." if expired else INVALID_CODE_MESSAGE, 400,
             "code_expired" if expired else "invalid_code",
         )
-    if not otp_matches(code, row["code_hash"], context=f"{purpose}:{user_id}") and \
-            not (purpose == PURPOSE_RESET and otp_matches(code, row["code_hash"], context=f"reset:{user_id}")):
+    if row["code_hash"] == VERIFY_MARKER:
+        approved = verify_check(row.get("target_phone") or target_phone or "", code)
+        if approved is None:  # Twilio unreachable: not the user's fault, so no attempt is counted
+            raise PasswordResetError("We couldn't check the code right now. Please try again in a moment.",
+                                     502, "sms_failed")
+        matched = approved
+    else:
+        matched = otp_matches(code, row["code_hash"], context=f"{purpose}:{user_id}") or \
+            (purpose == PURPOSE_RESET and otp_matches(code, row["code_hash"], context=f"reset:{user_id}"))
+    if not matched:
         attempts = int(row.get("attempts") or 0) + 1
         update: Dict[str, Any] = {"attempts": attempts}
         if attempts >= MAX_ATTEMPTS:
