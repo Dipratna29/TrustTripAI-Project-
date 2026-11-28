@@ -1,4 +1,5 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, g, request, jsonify
+from services.auth_tokens import require_user
 from services.admin_service import admin_required
 from services.crowd_service import (
     get_locations_with_counts,
@@ -16,14 +17,21 @@ def list_locations():
 
 
 @crowd_bp.route("/crowd/location-update", methods=["POST"])
+@require_user
 def location_update():
+    # The position is always attributed to the signed-in user (a body user_id is ignored)
     data = request.get_json(silent=True) or {}
-    user_id = data.get("user_id")
+    user_id = g.user_id
     lat = data.get("latitude")
     lon = data.get("longitude")
 
-    if not user_id or lat is None or lon is None:
-        return jsonify({"success": False, "message": "user_id, latitude and longitude are required"}), 400
+    if lat is None or lon is None:
+        return jsonify({"success": False, "message": "latitude and longitude are required"}), 400
+    try:
+        if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "message": "Invalid coordinates"}), 400
 
     try:
         record_user_location(user_id, float(lat), float(lon))

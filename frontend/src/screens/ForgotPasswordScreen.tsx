@@ -1,421 +1,269 @@
 import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  TouchableWithoutFeedback,
-  Keyboard,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import api from "../config/api";
-import CosmicBackground from "../components/common/CosmicBackground";
-import SurfaceCard from "../components/common/SurfaceCard";
+import AppTextInput from "../components/common/AppTextInput";
+import Button from "../components/common/Buttons";
 import AppIcon from "../components/common/AppIcon";
+import { AuthLayout, FormBanner, LinkButton, OtpInput, PasswordChecklist, PhoneField, countryForDial } from "../components/auth/AuthUI";
+import { Country } from "../components/CountryPickerModal";
 import { getFriendlyErrorMessage } from "../utils/apiError";
-import { colors, typography, radius, shadows, spacing } from "../theme";
+import { apiFieldErrors, toE164, validateConfirm, validatePassword, validatePhone } from "../utils/validation";
+import { colors } from "../theme";
 
-interface Props {
-  navigation: {
-    goBack: () => void;
-    navigate: (screen: string) => void;
-  };
-}
+type Step = "phone" | "code" | "password" | "done";
 
-type Step = "request" | "verify" | "done";
-
-const RESEND_SECONDS = 60;
-
-export const passwordProblem = (pw: string, confirm: string) => {
-  if (pw.length < 8) return "Password must be at least 8 characters.";
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "Password must include a letter and a number.";
-  if (pw !== confirm) return "Passwords do not match.";
-  return null;
+const STEP_TEXT: Record<Step, { title: string; subtitle: string }> = {
+  phone: {
+    title: "Reset your password",
+    subtitle: "Enter the mobile number on your account. We'll text you a 6-digit code.",
+  },
+  code: { title: "Enter the code", subtitle: "" },
+  password: { title: "Choose a new password", subtitle: "You'll be signed out on every device after the change." },
+  done: { title: "Password changed", subtitle: "Your password has been updated. Sign in with your new password." },
 };
 
-export default function ForgotPasswordScreen({ navigation }: Props) {
-  const [step, setStep] = useState<Step>("request");
-  const [identifier, setIdentifier] = useState("");
+export default function ForgotPasswordScreen({ navigation }: any) {
+  const [step, setStep] = useState<Step>("phone");
+  const [country, setCountry] = useState<Country>(countryForDial("+91"));
+  const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [fieldError, setFieldError] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [focused, setFocused] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
+    if (cooldown <= 0 && !expiresAt) return;
+    const t = setInterval(() => {
+      setCooldown((c) => Math.max(0, c - 1));
+      setNow(Date.now());
+    }, 1000);
+    return () => clearInterval(t);
+  }, [cooldown > 0, expiresAt]);
+
+  const e164 = toE164(country.dial_code, phone);
+  const secondsLeft = expiresAt ? Math.max(0, Math.round((expiresAt - now) / 1000)) : 0;
 
   const requestCode = async () => {
-    const clean = identifier.trim();
-    if (!clean) {
-      setError("Enter your username or registered phone number (with country code, e.g. +91...).");
-      return;
-    }
+    const problem = validatePhone(country.dial_code, phone);
+    setFieldError({ phone: problem });
+    if (problem || loading || cooldown > 0) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.post("/auth/password-reset/request", { identifier: clean }, { timeout: 30000 });
-      setInfo(res.data?.message || "If an account matches, a reset code has been sent by SMS.");
-      setStep("verify");
-      setCooldown(RESEND_SECONDS);
+      const res = await api.post("/auth/password-reset/request", { phone: e164 }, { timeout: 45000 });
+      setInfo(res.data?.message || "If an account uses this number, a code has been sent.");
+      setCooldown(res.data?.resend_after || 60);
+      setExpiresAt(Date.now() + (res.data?.expires_in || 300) * 1000);
+      setCode("");
+      setStep("code");
     } catch (err: any) {
-      setError(getFriendlyErrorMessage(err, "Could not request a reset code. Please try again."));
+      const retry = err?.response?.data?.retry_after;
+      if (retry) setCooldown(retry);
+      setError(getFriendlyErrorMessage(err, "Could not send the code. Please try again."));
     } finally {
       setLoading(false);
     }
   };
 
-  const confirmReset = async () => {
-    if (!/^\d{6}$/.test(code.trim())) {
-      setError("Enter the 6-digit code from the SMS.");
+  const verifyCode = async () => {
+    if (!/^\d{6}$/.test(code)) {
+      setFieldError({ code: "Enter all 6 digits." });
       return;
     }
-    const problem = passwordProblem(password, confirm);
-    if (problem) {
-      setError(problem);
-      return;
+    if (loading) return;
+    setLoading(true);
+    setError(null);
+    setFieldError({});
+    try {
+      const res = await api.post("/auth/password-reset/verify", { phone: e164, code }, { timeout: 30000 });
+      setResetToken(res.data.reset_token);
+      setInfo(null);
+      setStep("password");
+    } catch (err: any) {
+      setFieldError({ code: getFriendlyErrorMessage(err, "The code could not be verified.") });
+      setCode("");
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const savePassword = async () => {
+    const next = { new_password: validatePassword(password), confirm_password: validateConfirm(password, confirm) };
+    setFieldError(next);
+    if (next.new_password || next.confirm_password || loading) return;
     setLoading(true);
     setError(null);
     try {
       await api.post(
-        "/auth/password-reset/confirm",
-        { identifier: identifier.trim(), code: code.trim(), new_password: password },
+        "/auth/password-reset/complete",
+        { reset_token: resetToken, new_password: password, confirm_password: confirm },
         { timeout: 30000 }
       );
       setPassword("");
       setConfirm("");
+      setResetToken("");
       setStep("done");
     } catch (err: any) {
-      setError(getFriendlyErrorMessage(err, "Could not reset your password. Please try again."));
+      const fields = apiFieldErrors(err);
+      if (Object.keys(fields).length) setFieldError(fields);
+      const codeName = err?.response?.data?.error;
+      setError(getFriendlyErrorMessage(err, "Could not change the password. Please try again."));
+      if (codeName === "reset_expired" || codeName === "reset_used" || codeName === "reset_invalid") {
+        setStep("phone");
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const field = (
-    key: string,
-    label: string,
-    icon: string,
-    value: string,
-    onChange: (v: string) => void,
-    extra: Partial<React.ComponentProps<typeof TextInput>> = {}
-  ) => (
-    <View style={styles.inputGroup}>
-      <Text style={styles.inputLabel}>{label}</Text>
-      <View style={[styles.inputWrapper, focused === key && styles.inputWrapperFocused]}>
-        <AppIcon name={icon} size={18} color={focused === key ? colors.primary : colors.textMuted} style={styles.inputIcon} />
-        <TextInput
-          style={styles.input}
-          value={value}
-          onChangeText={(v) => {
-            onChange(v);
-            setError(null);
-          }}
-          onFocus={() => setFocused(key)}
-          onBlur={() => setFocused(null)}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={!loading}
-          {...extra}
-        />
-      </View>
-    </View>
-  );
-
-  const title = step === "request" ? "Reset Password" : step === "verify" ? "Enter Reset Code" : "Password Changed";
+  const text = STEP_TEXT[step];
   const subtitle =
-    step === "request"
-      ? "Enter your username or registered phone number. We'll text a 6-digit code to the phone on your account."
-      : step === "verify"
-      ? info || "Enter the code from the SMS and choose a new password. The code expires in 10 minutes."
-      : "Your password has been updated. Sign in with your new password.";
+    step === "code"
+      ? `We sent a code to ${country.dial_code} ${phone.trim()} if it belongs to an account.`
+      : text.subtitle;
 
   return (
-    <CosmicBackground>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <View style={styles.topBar}>
-              <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-                <AppIcon name="arrow-back" size={18} color={colors.textPrimary} />
-                <Text style={styles.backBtnText}>Back</Text>
-              </TouchableOpacity>
-              <Text style={styles.brandTitle}>
-                Trust<Text style={{ color: colors.primary }}>Trip</Text>
-              </Text>
-            </View>
+    <AuthLayout title={text.title} subtitle={subtitle} onBack={() => (step === "code" ? setStep("phone") : navigation.goBack())}>
+      <StepDots step={step} />
+      <FormBanner type="error" message={error} />
+      <FormBanner type="info" message={step === "code" ? info : null} />
 
-            <SurfaceCard style={styles.card} variant="elevated">
-              <View style={styles.iconCircle}>
-                <AppIcon name={step === "done" ? "checkmark-circle" : "lock-closed-outline"} size={30} color={colors.primary} />
-              </View>
-              <Text style={styles.headerTitle}>{title}</Text>
-              <Text style={styles.headerSubtitle}>{subtitle}</Text>
+      {step === "phone" && (
+        <>
+          <PhoneField
+            label="Registered mobile number"
+            country={country}
+            onCountryChange={setCountry}
+            value={phone}
+            onChangeText={(v) => {
+              setPhone(v);
+              setFieldError({});
+              setError(null);
+            }}
+            error={fieldError.phone}
+            editable={!loading}
+          />
+          <Button
+            title={cooldown > 0 ? `Send code again in ${cooldown}s` : "Send Code"}
+            size="lg"
+            onPress={requestCode}
+            loading={loading}
+            disabled={loading || cooldown > 0}
+          />
+        </>
+      )}
 
-              {step === "request" &&
-                field("identifier", "Username or Phone Number", "person-outline", identifier, setIdentifier, {
-                  placeholder: "e.g. asha or +919876543210",
-                  returnKeyType: "send",
-                  onSubmitEditing: requestCode,
-                })}
+      {step === "code" && (
+        <>
+          <OtpInput
+            value={code}
+            onChange={(v) => {
+              setCode(v);
+              setFieldError({});
+            }}
+            error={fieldError.code}
+            editable={!loading}
+          />
+          <Text style={styles.meta}>
+            {secondsLeft > 0
+              ? `Code expires in ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
+              : "The code has expired. Request a new one."}
+          </Text>
+          <Button title="Verify Code" size="lg" onPress={verifyCode} loading={loading} disabled={loading || code.length !== 6} />
+          <View style={styles.resendRow}>
+            <Text style={styles.metaInline}>Didn't get it? </Text>
+            <LinkButton
+              label={cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+              onPress={requestCode}
+              disabled={loading || cooldown > 0}
+            />
+          </View>
+        </>
+      )}
 
-              {step === "verify" && (
-                <>
-                  {field("code", "6-Digit Code", "chatbubble-ellipses-outline", code, (v) => setCode(v.replace(/\D/g, "").slice(0, 6)), {
-                    placeholder: "123456",
-                    keyboardType: "number-pad",
-                    textContentType: "oneTimeCode",
-                    autoComplete: "sms-otp",
-                    maxLength: 6,
-                  })}
-                  {field("password", "New Password", "lock-closed-outline", password, setPassword, {
-                    placeholder: "At least 8 characters, letters + numbers",
-                    secureTextEntry: !showPassword,
-                    textContentType: "newPassword",
-                  })}
-                  {field("confirm", "Confirm New Password", "lock-closed-outline", confirm, setConfirm, {
-                    placeholder: "Repeat new password",
-                    secureTextEntry: !showPassword,
-                  })}
-                  <TouchableOpacity onPress={() => setShowPassword((s) => !s)} style={styles.linkRow}>
-                    <Text style={styles.linkText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text>
-                  </TouchableOpacity>
-                </>
-              )}
+      {step === "password" && (
+        <>
+          <AppTextInput
+            label="New password"
+            leftIcon="lock-closed-outline"
+            isPassword
+            value={password}
+            onChangeText={(v) => {
+              setPassword(v);
+              setFieldError((f) => ({ ...f, new_password: undefined }));
+            }}
+            error={fieldError.new_password}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="password-new"
+            textContentType="newPassword"
+            editable={!loading}
+            maxLength={128}
+          />
+          <PasswordChecklist password={password} />
+          <AppTextInput
+            label="Confirm new password"
+            leftIcon="lock-closed-outline"
+            isPassword
+            value={confirm}
+            onChangeText={(v) => {
+              setConfirm(v);
+              setFieldError((f) => ({ ...f, confirm_password: undefined }));
+            }}
+            error={fieldError.confirm_password}
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="newPassword"
+            returnKeyType="done"
+            onSubmitEditing={savePassword}
+            editable={!loading}
+            maxLength={128}
+          />
+          <Button title="Save New Password" size="lg" onPress={savePassword} loading={loading} disabled={loading} />
+        </>
+      )}
 
-              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {step === "done" && (
+        <>
+          <View style={styles.doneIcon}>
+            <AppIcon name="checkmark-circle" size={56} color={colors.success} />
+          </View>
+          <Button
+            title="Back to Sign In"
+            size="lg"
+            onPress={() => navigation.navigate("Login", { notice: "Password changed. Sign in with your new password." })}
+          />
+        </>
+      )}
+    </AuthLayout>
+  );
+}
 
-              {step !== "done" ? (
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.btnDisabled]}
-                  onPress={step === "request" ? requestCode : confirmReset}
-                  disabled={loading}
-                  activeOpacity={0.85}
-                >
-                  {loading ? (
-                    <View style={styles.btnLoadingRow}>
-                      <ActivityIndicator size="small" color={colors.white} />
-                      <Text style={styles.primaryBtnText}>{step === "request" ? "Sending code..." : "Updating..."}</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.primaryBtnText}>{step === "request" ? "Send Reset Code" : "Change Password"}</Text>
-                  )}
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.navigate("Login")} activeOpacity={0.85}>
-                  <Text style={styles.primaryBtnText}>Return to Sign In</Text>
-                </TouchableOpacity>
-              )}
-
-              {step === "verify" && (
-                <View style={styles.resendRow}>
-                  <TouchableOpacity onPress={requestCode} disabled={cooldown > 0 || loading}>
-                    <Text style={[styles.linkText, (cooldown > 0 || loading) && { color: colors.textMuted }]}>
-                      {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setStep("request");
-                      setCode("");
-                      setError(null);
-                    }}
-                  >
-                    <Text style={styles.linkText}>Change account</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </SurfaceCard>
-
-            <View style={styles.safetyCard}>
-              <AppIcon name="shield-checkmark-outline" size={20} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.safetyTitle}>No SMS? Emergency access still works</Text>
-                <Text style={styles.safetyBody}>
-                  Codes go only to the phone number registered on the account. If you no longer have it, contact
-                  support@trusttrip.com. The 112 helpline and SOS work without signing in.
-                </Text>
-              </View>
-            </View>
-          </ScrollView>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
-    </CosmicBackground>
+function StepDots({ step }: { step: Step }) {
+  const order: Step[] = ["phone", "code", "password", "done"];
+  const index = order.indexOf(step);
+  return (
+    <View style={styles.dots} accessibilityLabel={`Step ${Math.min(index + 1, 3)} of 3`}>
+      {order.slice(0, 3).map((s, i) => (
+        <View key={s} style={[styles.dot, i <= index && styles.dotActive]} />
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  errorText: {
-    ...typography.caption,
-    color: colors.danger,
-    alignSelf: "stretch",
-    marginBottom: 12,
-    lineHeight: 18,
-  },
-  linkRow: {
-    alignSelf: "flex-end",
-    marginTop: -10,
-    marginBottom: 14,
-  },
-  linkText: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: "700",
-  },
-  resendRow: {
-    width: "100%",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 16,
-  },
-  scrollContent: {
-    paddingHorizontal: spacing.screenPadding,
-    paddingTop: 36,
-    paddingBottom: 24,
-  },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 24,
-  },
-  backBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    gap: 6,
-  },
-  backBtnText: {
-    ...typography.bodySm,
-    color: colors.textPrimary,
-    fontWeight: "600",
-  },
-  brandTitle: {
-    fontFamily: typography.displayLarge.fontFamily,
-    fontSize: 22,
-    fontWeight: "900",
-    color: colors.textPrimary,
-  },
-  card: {
-    padding: 24,
-    borderColor: colors.border,
-    alignItems: "center",
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: colors.primaryGlow,
-    borderWidth: 1.5,
-    borderColor: colors.primaryBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  headerTitle: {
-    ...typography.h2,
-    fontSize: 22,
-    color: colors.textPrimary,
-    textAlign: "center",
-  },
-  headerSubtitle: {
-    ...typography.bodySm,
-    color: colors.textSecondary,
-    textAlign: "center",
-    marginTop: 6,
-    marginBottom: 24,
-    lineHeight: 20,
-  },
-  inputGroup: {
-    width: "100%",
-    marginBottom: 20,
-  },
-  inputLabel: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    fontWeight: "700",
-    marginBottom: 8,
-  },
-  inputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.input,
-    paddingHorizontal: 14,
-    minHeight: 50,
-  },
-  inputWrapperFocused: {
-    borderColor: colors.primary,
-  },
-  inputIcon: {
-    marginRight: 10,
-  },
-  input: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: 15,
-    paddingVertical: 12,
-  },
-  primaryBtn: {
-    width: "100%",
-    backgroundColor: colors.primary,
-    borderRadius: radius.button,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
-    ...shadows.glowPrimary,
-  },
-  btnDisabled: {
-    opacity: 0.65,
-  },
-  primaryBtnText: {
-    ...typography.button,
-    color: colors.white,
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  btnLoadingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  safetyCard: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: colors.surfaceGlass,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.md,
-    padding: 16,
-    marginTop: 24,
-    gap: 12,
-  },
-  safetyTitle: {
-    ...typography.caption,
-    fontWeight: "700",
-    color: colors.primary,
-    marginBottom: 4,
-  },
-  safetyBody: {
-    ...typography.caption,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
+  meta: { fontSize: 13, color: colors.textSecondary, textAlign: "center", marginTop: -4, marginBottom: 16 },
+  metaInline: { fontSize: 14, color: colors.textSecondary },
+  resendRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 16 },
+  doneIcon: { alignItems: "center", marginVertical: 12 },
+  dots: { flexDirection: "row", gap: 6, marginBottom: 16 },
+  dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  dotActive: { backgroundColor: colors.primary },
 });

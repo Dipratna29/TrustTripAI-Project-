@@ -2,24 +2,13 @@
   "expo": {
     "name": "TrustTrip",
     "slug": "TrustTrip",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./src/assets/images/app icon.png",
     "scheme": "trusttrip",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "ios": {
-      "supportsTablet": true,
-      "icon": "./src/assets/images/app icon.png",
-      "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
-        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to use the microphone.",
-        "NSCameraUsageDescription": "Allow $(PRODUCT_NAME) to use the camera for your profile picture and to translate signs and menus.",
-        "NSPhotoLibraryUsageDescription": "Allow $(PRODUCT_NAME) to access your photos to set a profile picture.",
-        "NSLocationWhenInUseUsageDescription": "TrustTrip uses your location to show nearby safety zones and send it with SOS alerts."
-      },
-      "bundleIdentifier": "com.trusttrip.app"
-    },
+    "platforms": ["android"],
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/images/app icon.png",
@@ -32,7 +21,7 @@
         "android.permission.CAMERA"
       ],
       "package": "com.trusttrip.app",
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "output": "single"

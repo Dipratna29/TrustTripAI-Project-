@@ -42,6 +42,16 @@ def trigger_sos_alert(data: Dict[str, Any]) -> Dict[str, Any]:
         except Exception as e:
             logger.warning("User lookup notice for SOS: %s", e)
 
+    # One emergency at a time: a double tap or a retry must not open a second incident
+    if user_id:
+        try:
+            existing = get_active_user_sos(str(int(user_id)))
+        except RuntimeError:
+            existing = None
+        if existing:
+            logger.info("SOS already active for user %s (incident %s); not creating another", user_id, existing.get("id"))
+            return {**existing, "already_active": True}
+
     created_at = datetime.now(timezone.utc).isoformat()
 
     location_source = data.get("location_source") or data.get("source") or ("MANUAL" if "manual" in (location_name or "").lower() else "GPS")

@@ -7,6 +7,8 @@ import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { Avatar } from '../../components/common/Avatar';
+import { ImageUpload } from '../../components/common/ImageUpload';
 
 export const GuidesPage: React.FC = () => {
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -22,6 +24,8 @@ export const GuidesPage: React.FC = () => {
   const [editingGuide, setEditingGuide] = useState<Guide | null>(null);
   const [deletingGuide, setDeletingGuide] = useState<Guide | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Photo chosen while creating a guide; uploaded once the guide exists
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -57,6 +61,7 @@ export const GuidesPage: React.FC = () => {
   const handleOpenCreate = () => {
     setEditingGuide(null);
     setForm({ name: '', languages: 'English, Hindi', status: 'Available', rating: 5.0 });
+    setPendingPhoto(null);
     setIsModalOpen(true);
   };
 
@@ -78,7 +83,15 @@ export const GuidesPage: React.FC = () => {
       if (editingGuide) {
         await api.put(`/api/admin/guides/${editingGuide.g_id}`, form);
       } else {
-        await api.post('/api/admin/guides', form);
+        const res = await api.post('/api/admin/guides', form);
+        const newId = res?.data?.g_id;
+        if (pendingPhoto && newId) {
+          try {
+            await api.upload(`/api/admin/guides/${newId}/photo`, 'photo', pendingPhoto);
+          } catch (err: any) {
+            alert(`Guide saved, but the photo upload failed: ${err.message || 'unknown error'}. Edit the guide to try again.`);
+          }
+        }
       }
       setIsModalOpen(false);
       fetchGuides();
@@ -114,9 +127,7 @@ export const GuidesPage: React.FC = () => {
       header: 'Guide Name',
       render: (row) => (
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 font-bold text-xs flex items-center justify-center">
-            {row.name ? row.name[0].toUpperCase() : 'G'}
-          </div>
+          <Avatar src={row.photo_url} name={row.name || 'Guide'} />
           <span className="font-bold text-slate-900 dark:text-slate-100">{row.name}</span>
         </div>
       ),
@@ -208,6 +219,39 @@ export const GuidesPage: React.FC = () => {
         subtitle="Certified guide profile and language proficiency details"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              Profile Photo
+            </label>
+            {editingGuide ? (
+              <ImageUpload
+                currentUrl={editingGuide.photo_url}
+                name={editingGuide.name}
+                uploadUrl={`/api/admin/guides/${editingGuide.g_id}/photo`}
+                removeUrl={`/api/admin/guides/${editingGuide.g_id}/photo`}
+                field="photo"
+                urlKey="photo_url"
+                onChange={(url) => {
+                  setEditingGuide({ ...editingGuide, photo_url: url });
+                  setGuides((list) => list.map((g) => (g.g_id === editingGuide.g_id ? { ...g, photo_url: url } : g)));
+                }}
+              />
+            ) : (
+              <div className="flex items-center gap-4">
+                <Avatar src={pendingPhoto ? URL.createObjectURL(pendingPhoto) : null} name={form.name || 'Guide'} size="lg" />
+                <div className="space-y-1">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setPendingPhoto(e.target.files?.[0] || null)}
+                    className="block text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-slate-700 dark:file:text-slate-200 file:text-xs file:font-semibold"
+                  />
+                  <p className="text-xs text-slate-400">Optional · JPG, PNG or WebP · max 5 MB · uploaded when you save</p>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Guide Full Name *

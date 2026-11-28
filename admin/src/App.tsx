@@ -7,6 +7,10 @@ import { AdminLayout } from './components/layout/AdminLayout';
 // Pages
 import { LoginPage } from './pages/auth/LoginPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { CrowdZonesPage } from './pages/crowd/CrowdZonesPage';
+import { GuideBookingsPage } from './pages/guides/GuideBookingsPage';
+import { SecurityPage } from './pages/security/SecurityPage';
+import { SafetyMapManagerPage } from './pages/safety/SafetyMapManagerPage';
 import { UsersPage } from './pages/users/UsersPage';
 import { UserDetailPage } from './pages/users/UserDetailPage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
@@ -94,6 +98,10 @@ export const App: React.FC = () => {
               {/* Operations */}
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="guides" element={<GuidesPage />} />
+              <Route path="guide-bookings" element={<GuideBookingsPage />} />
+              <Route path="crowd-zones" element={<CrowdZonesPage />} />
+              <Route path="security" element={<SecurityPage />} />
+              <Route path="safety-map" element={<SafetyMapManagerPage />} />
               <Route path="facilities" element={<FacilitiesPage />} />
               <Route path="offers" element={<OffersPage />} />
               <Route path="pricing" element={<PricingPage />} />

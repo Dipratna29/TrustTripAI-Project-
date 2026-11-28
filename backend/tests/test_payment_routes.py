@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import app
-from services.auth_tokens import issue_token
+from tests.auth_helpers import issue_token
 
 
 class _AuthedClient:

@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   TextInput,
   RefreshControl,
+  Image,
 } from "react-native";
 import api from "../../config/api";
 import CosmicBackground from "../../components/common/CosmicBackground";
@@ -29,6 +30,7 @@ type Equipment = {
   status: string;
   current_stock?: number;
   inStock?: boolean;
+  image_url?: string | null;
 };
 
 export default function EquipmentScreen() {
@@ -133,9 +135,13 @@ export default function EquipmentScreen() {
               onPress={() => navigation.navigate("EquipmentDetails", { item })}
             >
               <View style={styles.itemTopRow}>
-                <View style={styles.iconCircle}>
-                  <AppIcon name="shield-checkmark" size={24} color={colors.primary} />
-                </View>
+                {item.image_url ? (
+                  <Image source={{ uri: item.image_url }} style={styles.itemPhoto} accessibilityLabel={item.name} />
+                ) : (
+                  <View style={styles.iconCircle}>
+                    <AppIcon name="shield-checkmark" size={24} color={colors.primary} />
+                  </View>
+                )}
                 <StatusBadge
                   label={item.inStock === false ? "OOS" : "IN STOCK"}
                   status={item.inStock === false ? "danger" : "ready"}
@@ -228,6 +234,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 12,
+  },
+  itemPhoto: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: "#F1F5F9",
   },
   iconCircle: {
     width: 44,

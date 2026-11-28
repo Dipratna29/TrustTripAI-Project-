@@ -8,6 +8,7 @@ import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { formatDate } from '../../utils/formatters';
+import { Avatar } from '../../components/common/Avatar';
 
 export const UsersPage: React.FC = () => {
   const navigate = useNavigate();
@@ -88,9 +89,7 @@ export const UsersPage: React.FC = () => {
       header: 'Traveler',
       render: (row) => (
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-brand-600 to-brand-400 text-white font-bold text-xs flex items-center justify-center shrink-0">
-            {(row.name || row.username || 'U')[0].toUpperCase()}
-          </div>
+          <Avatar src={row.profile_photo_url} name={row.name || row.username} />
           <div>
             <p className="font-bold text-slate-900 dark:text-slate-100">{row.name || row.username}</p>
             <p className="text-xs text-slate-400">@{row.username}</p>

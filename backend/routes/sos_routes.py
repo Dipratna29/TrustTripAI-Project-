@@ -1,7 +1,7 @@
 import logging
 
 from flask import Blueprint, request, jsonify, g
-from services.auth_tokens import require_user, decode_token
+from services.auth_tokens import require_user, current_session
 from services.sos_service import trigger_sos_alert, get_active_user_sos, cancel_user_sos
 
 sos_bp = Blueprint("sos", __name__, url_prefix="/sos")
@@ -15,13 +15,19 @@ def trigger_sos():
     data = request.get_json(silent=True) or {}
     # SOS stays available without a session (never block an emergency), but when the caller
     # is signed in the incident is attributed from the token, not from spoofable body fields.
-    auth = request.headers.get("Authorization", "")
-    claims = decode_token(auth[7:].strip()) if auth.lower().startswith("bearer ") else None
-    if claims:
-        data["user_id"] = int(claims["uid"])
-        data["username"] = str(claims["un"])
+    session = current_session()
+    if session:
+        data["user_id"] = int(session["user_id"])
+        data["username"] = str(session["username"])
     try:
         incident = trigger_sos_alert(data)
+        if incident.get("already_active"):
+            return jsonify({
+                "success": True,
+                "already_active": True,
+                "message": "Your SOS is already active. Responders have your alert.",
+                "incident": incident
+            }), 200
         return jsonify({
             "success": True,
             "message": "Emergency SOS broadcast dispatched. Authorities and local responders alerted.",

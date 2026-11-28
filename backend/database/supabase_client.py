@@ -80,3 +80,36 @@ def check_supabase_connection() -> bool:
     except Exception as exc:
         logger.warning("Supabase connection check failed: %s", exc)
         return False
+
+
+# ---------------------------------------------------------------------------
+# Retry read-only PostgREST requests once when Supabase drops an idle pooled
+# connection ("Server disconnected" / RemoteProtocolError). postgrest's own
+# send_with_retry only retries on 503/520 responses, not on transport errors.
+# Writes (POST/PATCH/DELETE) are never retried, so nothing can be applied twice.
+# ---------------------------------------------------------------------------
+def _install_transient_read_retry():
+    try:
+        import httpx
+        from postgrest._sync import request_builder as _rb
+    except Exception:  # pragma: no cover - library layout changed
+        return
+    if getattr(_rb.send_with_retry, "_tt_wrapped", False):
+        return
+    original = _rb.send_with_retry
+    transient = (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError, httpx.ConnectError)
+
+    def send_with_retry(req):
+        try:
+            return original(req)
+        except transient as exc:
+            if str(getattr(req, "http_method", "")).upper() not in ("GET", "HEAD"):
+                raise
+            logger.info("Supabase read failed with %s; retrying once on a fresh connection", type(exc).__name__)
+            return original(req)
+
+    send_with_retry._tt_wrapped = True
+    _rb.send_with_retry = send_with_retry
+
+
+_install_transient_read_retry()

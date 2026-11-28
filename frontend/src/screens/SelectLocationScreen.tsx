@@ -1,475 +1,306 @@
 /**
- * SelectLocationScreen.tsx
- * Clean, production-ready screen to search and select a manual location.
- * Allows searching by City, Area, Landmark, or Address with real geocoding.
- * Resolves real coordinates, allows instant selection from verified destinations,
- * and confirms selection before setting globally across all TrustTrip features.
+ * Select Location: search any city, area, landmark, street, address or postcode
+ * (OpenStreetMap via the TrustTrip API), preview it on the map, and confirm it.
+ * Nothing is saved until the user taps "Confirm location".
  */
-
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
+  ActivityIndicator,
+  FlatList,
+  Keyboard,
   StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
-  FlatList,
-  ActivityIndicator,
-  Keyboard,
-} from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import CosmicBackground from '../components/common/CosmicBackground';
-import ScreenHeader from '../components/common/ScreenHeader';
-import SurfaceCard from '../components/common/SurfaceCard';
-import AppIcon from '../components/common/AppIcon';
-import { PrimaryButton } from '../components/common/Buttons';
-import { useLocationContext } from '../context/LocationContext';
-import locationService, { LocationSearchResult } from '../services/locationService';
-import { POPULAR_TRAVEL_LOCATIONS, CuratedLocation } from '../services/locationConstants';
-import { colors, typography, radius, spacing } from '../theme';
+  View,
+} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import CosmicBackground from "../components/common/CosmicBackground";
+import AppIcon from "../components/common/AppIcon";
+import Button from "../components/common/Buttons";
+import LeafletMap from "../components/map/LeafletMap";
+import { FormBanner } from "../components/auth/AuthUI";
+import { useLocationContext } from "../context/LocationContext";
+import { LocationSearchResult, searchLocations } from "../services/locationService";
+import { getFriendlyErrorMessage } from "../utils/apiError";
+import { colors } from "../theme";
 
-export default function SelectLocationScreen() {
-  const navigation = useNavigation<any>();
-  const {
-    activeLocation,
-    isManual,
-    setManualLocation,
-    clearManualLocation,
-    detectGpsLocation,
-    isDetecting,
-  } = useLocationContext();
+const RECENTS_KEY = "@trusttrip_recent_locations";
+const MAX_RECENTS = 6;
+const DEBOUNCE_MS = 400;
 
-  const [query, setQuery] = useState('');
-  const [searching, setSearching] = useState(false);
+const subtitleOf = (p: LocationSearchResult) =>
+  [p.area, p.city !== p.name ? p.city : null, p.state, p.country].filter(Boolean).join(", ") || p.address;
+
+export default function SelectLocationScreen({ navigation }: any) {
+  const { activeLocation, isManual, isDetecting, setManualLocation, clearManualLocation, gpsCoordinates } =
+    useLocationContext();
+  const [query, setQuery] = useState("");
   const [results, setResults] = useState<LocationSearchResult[]>([]);
-  const [selectedPreview, setSelectedPreview] = useState<LocationSearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchedFor, setSearchedFor] = useState("");
+  const [recents, setRecents] = useState<LocationSearchResult[]>([]);
+  const [selected, setSelected] = useState<LocationSearchResult | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Load curated popular destinations initially
   useEffect(() => {
-    loadInitialPopular();
+    AsyncStorage.getItem(RECENTS_KEY)
+      .then((raw) => setRecents(raw ? JSON.parse(raw) : []))
+      .catch(() => setRecents([]));
+    return () => {
+      abortRef.current?.abort();
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
-  const loadInitialPopular = () => {
-    const popular: LocationSearchResult[] = POPULAR_TRAVEL_LOCATIONS.map((loc) => ({
-      id: loc.id,
-      name: loc.name,
-      address: `${loc.area}, ${loc.city}, ${loc.state}`,
-      city: loc.city,
-      state: loc.state,
-      latitude: loc.latitude,
-      longitude: loc.longitude,
-      isCurated: true,
-    }));
-    setResults(popular);
-  };
-
-  // Perform debounced geocoding search
-  const handleQueryChange = (text: string) => {
-    setQuery(text);
-    setSearchError(null);
-
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    if (!text.trim()) {
-      setSearching(false);
-      loadInitialPopular();
-      return;
-    }
-
-    setSearching(true);
-    debounceTimerRef.current = setTimeout(async () => {
-      try {
-        const searchRes = await locationService.searchLocations(text.trim());
-        if (searchRes.length === 0) {
-          setSearchError('No locations found. Try searching for a major city, landmark, or area name.');
-          setResults([]);
-        } else {
-          setSearchError(null);
-          setResults(searchRes);
-        }
-      } catch (err) {
-        console.log('[SelectLocationScreen] Search error:', err);
-        setSearchError('Network search unavailable. Please select from popular locations below.');
-        loadInitialPopular();
-      } finally {
+  const runSearch = useCallback(
+    async (text: string) => {
+      abortRef.current?.abort();
+      const q = text.trim();
+      if (q.length < 2) {
+        setResults([]);
         setSearching(false);
+        setSearchError(null);
+        setSearchedFor("");
+        return;
       }
-    }, 450);
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setSearching(true);
+      setSearchError(null);
+      try {
+        const bias = gpsCoordinates || activeLocation;
+        const list = await searchLocations(q, bias ? { latitude: bias.latitude, longitude: bias.longitude } : null, controller.signal);
+        if (controller.signal.aborted) return;
+        setResults(list);
+        setSearchedFor(q);
+      } catch (err: any) {
+        if (controller.signal.aborted || err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
+        setResults([]);
+        setSearchError(getFriendlyErrorMessage(err, "Location search is unavailable right now. Please try again."));
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    },
+    [gpsCoordinates, activeLocation]
+  );
+
+  const onChangeQuery = (text: string) => {
+    setQuery(text);
+    setSelected(null);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => runSearch(text), DEBOUNCE_MS);
   };
 
-  const handleClearQuery = () => {
-    setQuery('');
+  const clearQuery = () => {
+    setQuery("");
+    setResults([]);
     setSearchError(null);
-    setSelectedPreview(null);
-    Keyboard.dismiss();
-    loadInitialPopular();
+    setSearchedFor("");
+    abortRef.current?.abort();
+    setSearching(false);
   };
 
-  // User taps a search item -> preview with real coordinates
-  const handleSelectItem = (item: LocationSearchResult) => {
-    Keyboard.dismiss();
-    setSelectedPreview(item);
-  };
-
-  // Confirm manual selection -> update global state and go back
-  const handleConfirmSelection = async () => {
-    if (!selectedPreview) return;
-
-    await setManualLocation({
-      latitude: selectedPreview.latitude,
-      longitude: selectedPreview.longitude,
-      name: selectedPreview.name,
-      address: selectedPreview.address,
-    });
-
-    navigation.goBack();
-  };
-
-  // Switch back to GPS
-  const handleUseGps = async () => {
-    Keyboard.dismiss();
+  // Switch to GPS mode and detect (asks for permission if needed; failures open the shared
+  // "couldn't detect your location" dialog with retry / settings / manual options)
+  const useMyLocation = async () => {
     await clearManualLocation();
     navigation.goBack();
   };
 
-  return (
-    <CosmicBackground>
-      <ScreenHeader
-        title="Select Location"
-        subtitle="Search city, area, landmark, or address"
-        showBack
-        onBack={() => navigation.goBack()}
-      />
+  const confirm = async () => {
+    if (!selected || confirming) return;
+    setConfirming(true);
+    try {
+      await setManualLocation({
+        latitude: selected.latitude,
+        longitude: selected.longitude,
+        name: selected.name,
+        address: selected.address,
+        area: selected.area,
+        city: selected.city,
+        state: selected.state,
+        country: selected.country,
+        countryCode: selected.countryCode,
+        postcode: selected.postcode,
+      });
+      const next = [selected, ...recents.filter((r) => r.id !== selected.id)].slice(0, MAX_RECENTS);
+      setRecents(next);
+      AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(next)).catch(() => {});
+      navigation.goBack();
+    } finally {
+      setConfirming(false);
+    }
+  };
 
-      <View style={styles.container}>
-        {/* TOP SEARCH BAR */}
-        <View style={styles.searchBarWrap}>
-          <AppIcon name="search" size={18} color={colors.primary} style={{ marginLeft: 12 }} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="E.g. Jaipur, Connaught Place, Goa, Fort..."
-            placeholderTextColor={colors.textMuted}
-            value={query}
-            onChangeText={handleQueryChange}
-            autoCapitalize="words"
-            autoCorrect={false}
-            returnKeyType="search"
+  const renderItem = ({ item }: { item: LocationSearchResult }) => (
+    <TouchableOpacity
+      style={styles.resultRow}
+      onPress={() => {
+        Keyboard.dismiss();
+        setSelected(item);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.name}, ${subtitleOf(item)}`}
+    >
+      <View style={styles.resultIcon}>
+        <AppIcon name="location-outline" size={18} color={colors.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.resultName} numberOfLines={1}>{item.name}</Text>
+        <Text style={styles.resultSub} numberOfLines={2}>{subtitleOf(item)}</Text>
+      </View>
+      {item.type ? <Text style={styles.typeTag}>{item.type.replace(/_/g, " ")}</Text> : null}
+    </TouchableOpacity>
+  );
+
+  // ---------------------------------------------------------------- preview + confirm
+  if (selected) {
+    return (
+      <CosmicBackground variant="light">
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => setSelected(null)} accessibilityLabel="Back to results">
+            <AppIcon name="arrow-back" size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Confirm location</Text>
+        </View>
+        <View style={styles.mapWrap}>
+          <LeafletMap
+            style={{ flex: 1 }}
+            center={{ latitude: selected.latitude, longitude: selected.longitude }}
+            zoom={15}
+            markers={[{ id: selected.id, latitude: selected.latitude, longitude: selected.longitude, title: selected.name, color: colors.primary }]}
+            selectedId={selected.id}
           />
-          {searching ? (
-            <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 12 }} />
-          ) : query.length > 0 ? (
-            <TouchableOpacity onPress={handleClearQuery} style={{ padding: 10 }}>
-              <AppIcon name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
         </View>
-
-        {/* USE GPS BUTTON */}
-        <TouchableOpacity
-          style={styles.useGpsBtn}
-          onPress={handleUseGps}
-          disabled={isDetecting}
-          activeOpacity={0.8}
-        >
-          <View style={styles.useGpsIconCircle}>
-            {isDetecting ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <AppIcon name="locate" size={16} color={colors.primary} />
-            )}
+        <View style={styles.previewCard}>
+          <Text style={styles.previewName}>{selected.name}</Text>
+          <Text style={styles.previewAddress}>{selected.address}</Text>
+          <View style={styles.metaRow}>
+            {[["City", selected.city], ["State", selected.state], ["Country", selected.country], ["Postcode", selected.postcode]]
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <View key={k as string} style={styles.metaChip}>
+                  <Text style={styles.metaKey}>{k}</Text>
+                  <Text style={styles.metaVal}>{v}</Text>
+                </View>
+              ))}
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.useGpsTitle}>Use Automatic GPS Location</Text>
-            <Text style={styles.useGpsSub}>
-              {isManual ? 'Switch from manual to live GPS' : 'Currently active if available'}
-            </Text>
-          </View>
-          <AppIcon name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        {/* PREVIEW SELECTION CARD (WHEN USER TAPS A LOCATION) */}
-        {selectedPreview && (
-          <SurfaceCard variant="elevated" style={styles.previewCard}>
-            <View style={styles.previewHeaderRow}>
-              <View style={styles.previewBadge}>
-                <AppIcon name="checkmark-circle" size={14} color={colors.primary} />
-                <Text style={styles.previewBadgeText}>Selected Destination</Text>
-              </View>
-              <TouchableOpacity onPress={() => setSelectedPreview(null)}>
-                <AppIcon name="close" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.previewName}>{selectedPreview.name}</Text>
-            <Text style={styles.previewAddress}>{selectedPreview.address}</Text>
-
-            <View style={styles.coordsRow}>
-              <Text style={styles.coordsText}>
-                Lat: {selectedPreview.latitude.toFixed(4)} • Lng: {selectedPreview.longitude.toFixed(4)}
-              </Text>
-            </View>
-
-            <PrimaryButton
-              title="Confirm Location"
-              icon="checkmark-circle"
-              size="md"
-              onPress={handleConfirmSelection}
-              style={{ marginTop: 12 }}
-            />
-          </SurfaceCard>
-        )}
-
-        {/* SECTION TITLE */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>
-            {query.trim().length > 0 ? 'Search Results' : 'Popular Indian Destinations'}
+          <Text style={styles.coords}>
+            {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
           </Text>
-          {query.trim().length === 0 && (
-            <Text style={styles.sectionSubtitle}>Verified Real Coordinates</Text>
-          )}
+          <Button title="Confirm Location" size="lg" icon="checkmark-circle" onPress={confirm} loading={confirming} disabled={confirming} />
+          <Button title="Choose a different place" variant="ghost" onPress={() => setSelected(null)} disabled={confirming} style={{ marginTop: 6 }} />
         </View>
+      </CosmicBackground>
+    );
+  }
 
-        {/* ERROR MESSAGE IF ANY */}
-        {searchError && (
-          <View style={styles.errorBox}>
-            <AppIcon name="alert-circle-outline" size={16} color={colors.cream} />
-            <Text style={styles.errorText}>{searchError}</Text>
-          </View>
-        )}
+  // ---------------------------------------------------------------- search
+  const showRecents = query.trim().length < 2;
+  const data = showRecents ? recents : results;
 
-        {/* RESULTS LIST */}
-        <FlatList
-          data={results}
-          keyExtractor={(item) => item.id}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => {
-            const isSelected = selectedPreview?.id === item.id;
-            return (
-              <TouchableOpacity
-                style={[styles.resultItem, isSelected && styles.resultItemSelected]}
-                onPress={() => handleSelectItem(item)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.resultIconWrap, item.isCurated && styles.curatedIconWrap]}>
-                  <AppIcon
-                    name={item.isCurated ? 'ribbon-outline' : 'location-outline'}
-                    size={16}
-                    color={item.isCurated ? colors.cream : colors.primary}
-                  />
-                </View>
+  return (
+    <CosmicBackground variant="light">
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+          <AppIcon name="arrow-back" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle} accessibilityRole="header">Select location</Text>
+      </View>
 
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.resultItemName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.resultItemAddress} numberOfLines={1}>
-                    {item.address}
-                  </Text>
-                </View>
-
-                <AppIcon name="chevron-forward" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
-            );
-          }}
-          ListEmptyComponent={
-            !searching && !searchError ? (
-              <View style={styles.emptyWrap}>
-                <AppIcon name="search-outline" size={36} color={colors.textMuted} />
-                <Text style={styles.emptyText}>Type a city, area, or landmark to search</Text>
-              </View>
-            ) : null
-          }
+      <View style={styles.searchBox}>
+        <AppIcon name="search-outline" size={18} color={colors.textMuted} />
+        <TextInput
+          style={styles.searchInput}
+          value={query}
+          onChangeText={onChangeQuery}
+          placeholder="City, area, landmark, street or postcode"
+          placeholderTextColor={colors.textMuted}
+          autoFocus
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => runSearch(query)}
+          accessibilityLabel="Search for a place"
+          maxLength={200}
         />
+        {searching ? <ActivityIndicator size="small" color={colors.primary} /> : null}
+        {query ? (
+          <TouchableOpacity onPress={clearQuery} accessibilityLabel="Clear search" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <AppIcon name="close-circle" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <TouchableOpacity style={styles.gpsRow} onPress={useMyLocation} disabled={isDetecting} accessibilityRole="button">
+        <View style={[styles.resultIcon, { backgroundColor: "rgba(0,194,146,0.12)" }]}>
+          {isDetecting ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="navigate" size={18} color={colors.primary} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.resultName}>Use my current location</Text>
+          <Text style={styles.resultSub}>Detect with GPS{!isManual && activeLocation ? ` · now: ${activeLocation.name}` : ""}</Text>
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.listWrap}>
+        <FormBanner type="error" message={searchError} />
+        {showRecents ? (
+          <Text style={styles.sectionLabel}>{recents.length ? "Recent locations" : "Start typing to search for a place"}</Text>
+        ) : !searching && !searchError && searchedFor && results.length === 0 ? (
+          <View style={styles.empty}>
+            <AppIcon name="search-outline" size={28} color={colors.textMuted} />
+            <Text style={styles.emptyTitle}>No places found for “{searchedFor}”</Text>
+            <Text style={styles.emptyText}>Check the spelling, or try a nearby city, landmark or postcode.</Text>
+          </View>
+        ) : null}
+        {searchError ? (
+          <Button title="Try again" variant="outline" size="sm" onPress={() => runSearch(query)} style={{ alignSelf: "center", marginTop: 4 }} />
+        ) : null}
+        <FlatList
+          data={data}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          keyboardShouldPersistTaps="handled"
+          ItemSeparatorComponent={() => <View style={styles.sep} />}
+          contentContainerStyle={{ paddingBottom: 40 }}
+        />
+        {!showRecents && results.length > 0 ? (
+          <Text style={styles.attribution}>Search results © OpenStreetMap contributors</Text>
+        ) : null}
       </View>
     </CosmicBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: spacing.screenPadding,
-  },
-  searchBarWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    marginVertical: 12,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  useGpsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(70, 240, 210, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(70, 240, 210, 0.25)',
-    padding: 12,
-    borderRadius: radius.lg,
-    marginBottom: 12,
-    gap: 12,
-  },
-  useGpsIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(70, 240, 210, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  useGpsTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  useGpsSub: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  previewCard: {
-    padding: 16,
-    marginBottom: 14,
-    borderColor: 'rgba(70, 240, 210, 0.35)',
-    backgroundColor: 'rgba(32, 32, 50, 0.96)',
-  },
-  previewHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  previewBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(70, 240, 210, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-  },
-  previewBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  previewName: {
-    ...typography.h4,
-    color: colors.textPrimary,
-  },
-  previewAddress: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  coordsRow: {
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  coordsText: {
-    fontSize: 11,
-    color: colors.cream,
-    fontFamily: 'monospace',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-    marginTop: 4,
-  },
-  sectionTitle: {
-    ...typography.label,
-    color: colors.textSecondary,
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  sectionSubtitle: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontSize: 11,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(251, 226, 180, 0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(251, 226, 180, 0.25)',
-    padding: 10,
-    borderRadius: radius.md,
-    marginBottom: 10,
-    gap: 8,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.cream,
-  },
-  listContent: {
-    paddingBottom: 40,
-    gap: 8,
-  },
-  resultItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    padding: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-    gap: 10,
-  },
-  resultItemSelected: {
-    borderColor: colors.primary,
-    backgroundColor: 'rgba(70, 240, 210, 0.08)',
-  },
-  resultIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(70, 240, 210, 0.10)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  curatedIconWrap: {
-    backgroundColor: 'rgba(251, 226, 180, 0.12)',
-  },
-  resultItemName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  resultItemAddress: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  emptyWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    gap: 10,
-  },
-  emptyText: {
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
+  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  headerTitle: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 20, height: 50, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: "#FFFFFF", paddingHorizontal: 14 },
+  searchInput: { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 0 },
+  gpsRow: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 20, marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border },
+  listWrap: { flex: 1, marginHorizontal: 20, marginTop: 12 },
+  sectionLabel: { fontSize: 12, fontWeight: "700", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  resultRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
+  resultIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },
+  resultName: { fontSize: 15, fontWeight: "700", color: colors.textPrimary },
+  resultSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  typeTag: { fontSize: 10, color: colors.textMuted, textTransform: "capitalize", maxWidth: 80, textAlign: "right" },
+  sep: { height: 1, backgroundColor: "#EEF2F6" },
+  empty: { alignItems: "center", paddingVertical: 28, gap: 6 },
+  emptyTitle: { fontSize: 15, fontWeight: "700", color: colors.textPrimary, textAlign: "center" },
+  emptyText: { fontSize: 13, color: colors.textSecondary, textAlign: "center" },
+  attribution: { fontSize: 10, color: colors.textMuted, textAlign: "center", marginTop: 4 },
+  mapWrap: { flex: 1, marginHorizontal: 20, borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: colors.border, minHeight: 220 },
+  previewCard: { backgroundColor: "#FFFFFF", margin: 20, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.border },
+  previewName: { fontSize: 18, fontWeight: "800", color: colors.textPrimary },
+  previewAddress: { fontSize: 13, color: colors.textSecondary, marginTop: 4, lineHeight: 18 },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  metaChip: { backgroundColor: "#F8FAFC", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: "#EEF2F6" },
+  metaKey: { fontSize: 10, color: colors.textMuted },
+  metaVal: { fontSize: 13, fontWeight: "600", color: colors.textPrimary },
+  coords: { fontSize: 11, color: colors.textMuted, marginTop: 10, marginBottom: 14 },
 });

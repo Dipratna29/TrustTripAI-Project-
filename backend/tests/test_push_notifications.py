@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import app
 from services import notification_service as ns
-from services.auth_tokens import issue_token
+from tests.auth_helpers import issue_token
 from tests.fake_supabase import FakeSupabase
 
 TOKEN = "ExponentPushToken[abc123XYZ]"

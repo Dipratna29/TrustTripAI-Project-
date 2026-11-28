@@ -1,9 +1,14 @@
 """
-Signed session tokens for the TrustTrip mobile app.
+Request authentication for the TrustTrip mobile API.
 
-Login/registration issue a token signed with SECRET_KEY. Protected routes use
-@require_user and the ownership helpers so a client can only read or modify
-its own data (previously any caller could pass an arbitrary user_id/username).
+Clients send `Authorization: Bearer <session token>` (issued by /login or /register).
+The token is checked against user_sessions on the server (see services.session_service),
+so logout, "sign out everywhere", password changes/resets and admin suspensions take
+effect immediately. Protected routes use @require_user and the ownership helpers so a
+client can only read or modify its own data.
+
+Error responses keep the shape the app's 401 handler expects:
+  {"success": false, "error": "unauthorized", "message": ...}
 """
 
 import logging
@@ -11,36 +16,10 @@ from functools import wraps
 from typing import Any, Dict, Optional
 
 from flask import g, jsonify, request
-from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from config import Config
+from services import session_service
 
 logger = logging.getLogger(__name__)
-
-TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 30  # 30 days
-_SALT = "trusttrip-mobile-session"
-_DEV_FALLBACK_SECRET = "trusttrip-dev-only-secret-change-me"
-
-
-def _serializer() -> URLSafeTimedSerializer:
-    secret = Config.SECRET_KEY or _DEV_FALLBACK_SECRET
-    return URLSafeTimedSerializer(secret, salt=_SALT)
-
-
-def issue_token(user_id: Any, username: str) -> str:
-    return _serializer().dumps({"uid": int(user_id), "un": str(username)})
-
-
-def decode_token(token: str) -> Optional[Dict[str, Any]]:
-    try:
-        data = _serializer().loads(token, max_age=TOKEN_MAX_AGE_SECONDS)
-        if isinstance(data, dict) and "uid" in data and "un" in data:
-            return data
-    except SignatureExpired:
-        logger.info("Expired session token presented")
-    except BadSignature:
-        logger.warning("Invalid session token presented")
-    return None
 
 
 def _token_from_request() -> Optional[str]:
@@ -58,16 +37,37 @@ def _forbidden():
     return jsonify({"success": False, "error": "forbidden", "message": "You are not allowed to access this resource."}), 403
 
 
+def _unavailable():
+    return jsonify({"success": False, "error": "unavailable", "message": "Sign-in service is temporarily unavailable. Please try again."}), 503
+
+
+def current_session() -> Optional[Dict[str, Any]]:
+    """Validate the bearer token without failing the request. Returns the session or None."""
+    token = _token_from_request()
+    if not token:
+        return None
+    try:
+        return session_service.lookup_session(token)
+    except Exception:
+        return None
+
+
 def authenticate_request():
-    """Validate the bearer token; sets g.user_id / g.username. Returns an error response or None."""
+    """Validate the bearer token; sets g.user_id / g.username / g.session. Returns an error response or None."""
     if request.method == "OPTIONS":
         return None
     token = _token_from_request()
-    claims = decode_token(token) if token else None
-    if not claims:
+    if not token:
         return _unauthorized()
-    g.user_id = int(claims["uid"])
-    g.username = str(claims["un"])
+    try:
+        session = session_service.lookup_session(token)
+    except Exception:
+        return _unavailable()
+    if not session:
+        return _unauthorized("Your session has expired. Please sign in again.")
+    g.session = session
+    g.user_id = int(session["user_id"])
+    g.username = str(session["username"])
     return None
 
 

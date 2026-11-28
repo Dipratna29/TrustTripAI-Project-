@@ -43,7 +43,8 @@ def get_locations_with_counts():
     """
     supabase = get_supabase()
     loc_res = supabase.table("geo_locations").select("*").order("location_id").execute()
-    locations = loc_res.data or []
+    # Zones an admin set to INACTIVE are hidden from the app (and its safety map)
+    locations = [l for l in (loc_res.data or []) if str(l.get("status") or "ACTIVE").upper() != "INACTIVE"]
 
     interval = get_update_interval_minutes()
     cutoff_dt = datetime.now(timezone.utc) - timedelta(minutes=interval)
@@ -112,7 +113,7 @@ def record_user_location(user_id, lat, lon):
 
     supabase = get_supabase()
     loc_res = supabase.table("geo_locations").select("*").execute()
-    locations = loc_res.data or []
+    locations = [l for l in (loc_res.data or []) if str(l.get("status") or "ACTIVE").upper() != "INACTIVE"]
 
     matched_location = None
     for loc in locations:

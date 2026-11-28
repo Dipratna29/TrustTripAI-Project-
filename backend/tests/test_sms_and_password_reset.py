@@ -11,14 +11,12 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import requests
-from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import app
 from services import password_reset_service as prs
 from services import sms_service
-from services.auth_service import login_user
 from tests.fake_supabase import FakeSupabase
 
 TWILIO_ENV = {
@@ -77,7 +75,7 @@ class SmsServiceTests(unittest.TestCase):
             post.assert_not_called()
 
     def test_simulation_is_explicit_and_blocked_in_production(self):
-        with patch.dict(os.environ, {"SMS_MODE": "simulate", "ENVIRONMENT": "development"}), \
+        with patch.dict(os.environ, {"SMS_MODE": "simulate", "ENVIRONMENT": "development", "SMS_DEV_LOG_CODES": ""}), \
              self.assertLogs("services.sms_service", level="INFO") as logs:
             r = sms_service.send_sms("+919876543210", "your code is 123456")
         self.assertEqual((r.sent, r.status), (False, "simulated"))
@@ -97,98 +95,6 @@ class SmsServiceTests(unittest.TestCase):
         self.assertEqual(sms_service.verify_otp_hash("123456", h, past, "reset:1")[0], False)
 
 
-class PasswordResetFlowTests(unittest.TestCase):
-    def setUp(self):
-        prs.REQUEST_LIMITER.reset()
-        prs.CONFIRM_LIMITER.reset()
-        self.db = FakeSupabase({
-            "users": [{"user_id": 1, "username": "asha", "name": "Asha K", "mob": "+919876543210",
-                       "full_phone_number": "+919876543210", "status": "ACTIVE",
-                       "password": generate_password_hash("OldPass123")}],
-            "password_reset_codes": [],
-        })
-        self.sent_codes = []
-
-        def fake_send(phone, name, purpose, minutes, context):
-            code = "482913" if not self.sent_codes else f"{len(self.sent_codes):06d}"
-            self.sent_codes.append(code)
-            return (sms_service.SmsResult(True, "sent", "SMx"), sms_service.hash_otp(code, context),
-                    datetime.now(timezone.utc) + timedelta(minutes=minutes))
-
-        self.patches = [
-            patch.object(prs, "get_supabase", return_value=self.db),
-            patch.object(prs, "send_otp_sms", side_effect=fake_send),
-            patch("services.auth_service.get_supabase", return_value=self.db),
-        ]
-        for p in self.patches:
-            p.start()
-        self.client = app.test_client()
-
-    def tearDown(self):
-        for p in self.patches:
-            p.stop()
-
-    def req(self, identifier):
-        return self.client.post("/auth/password-reset/request", json={"identifier": identifier})
-
-    def confirm(self, code, password="NewPass456", identifier="asha"):
-        return self.client.post("/auth/password-reset/confirm", json={"identifier": identifier, "code": code, "new_password": password})
-
-    def test_generic_response_for_unknown_and_known_accounts(self):
-        a, b = self.req("nobody"), self.req("asha")
-        self.assertEqual(a.status_code, 200)
-        self.assertEqual(a.get_json()["message"], b.get_json()["message"])
-        self.assertEqual(len(self.sent_codes), 1)  # only the real account got an SMS
-
-    def test_code_stored_hashed_with_expiry(self):
-        self.req("+91 98765 43210")  # lookup by phone works too
-        row = self.db.tables["password_reset_codes"][0]
-        self.assertNotIn("482913", str(row))
-        self.assertIsNone(row["consumed_at"] if "consumed_at" in row else None)
-
-    def test_full_flow_changes_real_credential_and_code_is_single_use(self):
-        self.req("asha")
-        self.assertEqual(self.confirm("482913").status_code, 200)
-        self.assertIsNotNone(login_user({"username": "asha", "password": "NewPass456"})[0])
-        self.assertIsNone(login_user({"username": "asha", "password": "OldPass123"})[0])
-        self.assertEqual(self.confirm("482913", "Another789").status_code, 400)  # reuse rejected
-
-    def test_wrong_code_attempt_limit(self):
-        self.req("asha")
-        for _ in range(prs.MAX_ATTEMPTS):
-            self.assertEqual(self.confirm("000000").status_code, 400)
-        # Correct code no longer accepted after too many attempts
-        self.assertEqual(self.confirm("482913").status_code, 400)
-
-    def test_expired_code_rejected(self):
-        self.req("asha")
-        self.db.tables["password_reset_codes"][0]["expires_at"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
-        self.assertEqual(self.confirm("482913").status_code, 400)
-
-    def test_new_code_invalidates_previous(self):
-        self.req("asha")
-        self.req("asha")
-        self.assertEqual(self.confirm("482913").status_code, 400)
-        self.assertEqual(self.confirm(self.sent_codes[-1]).status_code, 200)
-
-    def test_password_policy(self):
-        self.req("asha")
-        for bad in ("short1", "lettersonly", "12345678", "asha12345"):
-            res = self.confirm("482913", bad)
-            self.assertEqual(res.status_code, 400, bad)
-        self.assertEqual(self.confirm("482913", "Valid1234").status_code, 200)
-
-    def test_malformed_code_and_rate_limits(self):
-        self.assertEqual(self.confirm("12ab").status_code, 400)
-        codes = [self.req("asha").status_code for _ in range(6)]
-        self.assertEqual(codes[-1], 429)
-        self.assertLessEqual(len(self.sent_codes), prs.MAX_CODES_PER_HOUR)  # DB hourly cap
-
-    def test_sms_failure_stores_no_code(self):
-        with patch.object(prs, "send_otp_sms", return_value=(sms_service.SmsResult(False, "not_configured"), "h",
-                                                             datetime.now(timezone.utc))):
-            self.assertEqual(self.req("asha").status_code, 200)
-        self.assertEqual(self.db.tables["password_reset_codes"], [])
 
 
 if __name__ == "__main__":

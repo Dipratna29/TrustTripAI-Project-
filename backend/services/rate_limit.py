@@ -30,3 +30,30 @@ class RateLimiter:
     def reset(self):
         with self._lock:
             self._calls.clear()
+
+
+class Cooldown:
+    """At most one action per key every `seconds` (e.g. SMS resend). Per process."""
+
+    def __init__(self, seconds: int):
+        self.seconds = seconds
+        self._last = {}
+        self._lock = threading.Lock()
+
+    def remaining(self, key: str) -> int:
+        with self._lock:
+            last = self._last.get(key)
+        if last is None:
+            return 0
+        left = self.seconds - (time.monotonic() - last)
+        return max(0, int(left + 0.999))
+
+    def hit(self, key: str) -> None:
+        with self._lock:
+            if len(self._last) > 10000:
+                self._last.clear()
+            self._last[key] = time.monotonic()
+
+    def reset(self):
+        with self._lock:
+            self._last.clear()

@@ -1,38 +1,40 @@
 /**
  * LocationContext.tsx
- * Single source of truth for location across TrustTrip.
- * Supports:
- * - Automatic GPS location detection
- * - Manual location selection with persistence across app restarts
- * - Non-blocking fallback ("Couldn't detect your location" with Try Again / Enter Location Manually)
- * - Safe state management without technical Alert crashes
+ * Single source of truth for the traveler's location across TrustTrip.
+ *
+ * - GPS is read only when needed: on launch (if permission was already granted), when the
+ *   user taps refresh / "use my location", and when the app returns to the foreground with
+ *   a GPS fix older than 15 minutes. There is no continuous tracking.
+ * - Permission is never requested on launch; the Home screen explains why location is needed
+ *   and asks from a button (detectGpsLocation(true)).
+ * - A manually confirmed place is respected until the user changes it or asks for GPS.
+ * - The chosen/detected place is saved on this phone and on the server
+ *   (/location/preference) so it survives restarts and reinstalls; it is cleared on logout.
+ * - Every place shown comes from GPS + a geocoder or from the user's own confirmation.
  */
 
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-  ReactNode,
-} from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import locationService from '../services/locationService';
-import type {
-  ActiveLocation,
-  LocationCoordinates,
-  GpsStatusMode,
-  LocationPermissionState,
-  LocationType,
-} from '../services/types';
+import api from '../config/api';
+import { useAuth } from './AuthContext';
+import locationService, { DetectFailure, ReverseGeocodeResult } from '../services/locationService';
+import type { ActiveLocation, LocationCoordinates, GpsStatusMode, LocationPermissionState, LocationType } from '../services/types';
 
-export type FallbackReason =
-  | 'permission_denied'
-  | 'gps_disabled'
-  | 'unavailable'
-  | 'network_failure'
-  | null;
+export type FallbackReason = DetectFailure | 'network_failure' | null;
+
+export type PlaceInput = {
+  latitude: number;
+  longitude: number;
+  name: string;
+  address?: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  countryCode?: string;
+  postcode?: string;
+};
 
 interface LocationContextValue {
   activeLocation: ActiveLocation | null;
@@ -43,17 +45,13 @@ interface LocationContextValue {
   manualLocation: ActiveLocation | null;
   gpsCoordinates: LocationCoordinates | null;
   permissionState: LocationPermissionState;
+  /** Why the last GPS attempt failed (null when it succeeded or none was made). */
+  lastError: FallbackReason;
   fallbackVisible: boolean;
   fallbackReason: FallbackReason;
-  // Actions
   detectGpsLocation: (force?: boolean, showFallbackOnError?: boolean) => Promise<boolean>;
   retryGps: () => Promise<boolean>;
-  setManualLocation: (loc: {
-    latitude: number;
-    longitude: number;
-    name: string;
-    address?: string;
-  }) => Promise<void>;
+  setManualLocation: (loc: PlaceInput) => Promise<void>;
   clearManualLocation: () => Promise<void>;
   openManualLocationSelection: () => void;
   continueWithoutLocation: () => void;
@@ -64,323 +62,343 @@ interface LocationContextValue {
 
 const STORAGE_MANUAL_LOCATION_KEY = '@trusttrip_manual_location';
 const STORAGE_LOCATION_MODE_KEY = '@trusttrip_location_mode';
+const STORAGE_LAST_GPS_KEY = '@trusttrip_last_gps_location';
+const GPS_REFRESH_AFTER_MS = 15 * 60 * 1000;
+const SERVER_SAVE_MIN_MOVE_M = 500;
+const SERVER_SAVE_MIN_INTERVAL_MS = 30 * 60 * 1000;
 
 const LocationContext = createContext<LocationContextValue | undefined>(undefined);
 
+const metersBetween = (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) => {
+  const R = 6371000;
+  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
+  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a.latitude * Math.PI) / 180) * Math.cos((b.latitude * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+const toActive = (p: PlaceInput | ReverseGeocodeResult & { latitude: number; longitude: number }, source: 'GPS' | 'MANUAL',
+  extra: Partial<ActiveLocation> = {}): ActiveLocation => ({
+  latitude: p.latitude,
+  longitude: p.longitude,
+  name: p.name,
+  address: p.address,
+  locality: [p.city, p.state].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || undefined,
+  area: p.area,
+  city: p.city,
+  state: p.state,
+  country: p.country,
+  countryCode: p.countryCode,
+  postcode: p.postcode,
+  resolved: 'resolved' in p ? (p as ReverseGeocodeResult).resolved : true,
+  source,
+  timestamp: Date.now(),
+  ...extra,
+});
+
+/** Server row (snake_case) -> ActiveLocation */
+const fromServer = (row: any): ActiveLocation =>
+  toActive(
+    {
+      latitude: Number(row.latitude),
+      longitude: Number(row.longitude),
+      name: row.name,
+      address: row.display_address || undefined,
+      area: row.area || undefined,
+      city: row.city || undefined,
+      state: row.state || undefined,
+      country: row.country || undefined,
+      countryCode: row.country_code || undefined,
+      postcode: row.postcode || undefined,
+    },
+    row.source === 'gps' ? 'GPS' : 'MANUAL',
+    { accuracy: row.accuracy_m ?? null, timestamp: row.updated_at ? Date.parse(row.updated_at) : Date.now() }
+  );
+
+const toServer = (loc: ActiveLocation) => ({
+  source: loc.source === 'GPS' ? 'gps' : 'manual',
+  latitude: loc.latitude,
+  longitude: loc.longitude,
+  accuracy_m: loc.accuracy ?? null,
+  name: loc.name,
+  area: loc.area,
+  city: loc.city,
+  state: loc.state,
+  country: loc.country,
+  country_code: loc.countryCode,
+  postcode: loc.postcode,
+  display_address: loc.address,
+});
+
 export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
   const [activeLocation, setActiveLocation] = useState<ActiveLocation | null>(null);
   const [manualLocation, setManualLocationState] = useState<ActiveLocation | null>(null);
   const [gpsCoordinates, setGpsCoordinates] = useState<LocationCoordinates | null>(null);
-  const [isManual, setIsManual] = useState<boolean>(false);
-  const [isDetecting, setIsDetecting] = useState<boolean>(false);
+  const [isManual, setIsManual] = useState(false);
+  const [isDetecting, setIsDetecting] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<GpsStatusMode>('SEARCHING');
   const [permissionState, setPermissionState] = useState<LocationPermissionState>('not-requested');
-  const [fallbackVisible, setFallbackVisible] = useState<boolean>(false);
+  const [lastError, setLastError] = useState<FallbackReason>(null);
+  const [fallbackVisible, setFallbackVisible] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<FallbackReason>(null);
-  const lastGeocodedRef = useRef<{ latitude: number; longitude: number } | null>(null);
 
-  /**
-   * Load saved manual location from AsyncStorage on startup
-   */
-  useEffect(() => {
-    const initializeLocation = async () => {
-      try {
-        const [savedManual, savedMode] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_MANUAL_LOCATION_KEY),
-          AsyncStorage.getItem(STORAGE_LOCATION_MODE_KEY),
-        ]);
+  const isManualRef = useRef(false);
+  const detectingRef = useRef(false);
+  const activeRef = useRef<ActiveLocation | null>(null);
+  const lastServerSave = useRef<{ at: number; loc: ActiveLocation } | null>(null);
+  const wasAuthenticated = useRef(false);
+  isManualRef.current = isManual;
+  activeRef.current = activeLocation;
 
-        if (savedManual) {
-          const parsed = JSON.parse(savedManual);
-          if (parsed && typeof parsed.latitude === 'number' && typeof parsed.longitude === 'number') {
-            const manualLoc: ActiveLocation = {
-              latitude: parsed.latitude,
-              longitude: parsed.longitude,
-              name: parsed.name || 'Selected Location',
-              address: parsed.address,
-              source: 'MANUAL',
-              timestamp: parsed.timestamp || Date.now(),
-            };
-
-            setManualLocationState(manualLoc);
-
-            // Only restore a manual location the user explicitly chose; otherwise prefer live GPS
-            if (savedMode === 'manual') {
-              setActiveLocation(manualLoc);
-              setIsManual(true);
-              setGpsStatus('MANUAL');
-              // Still check GPS status in background without overriding active location
-              checkBackgroundGpsStatus();
-              return;
-            }
-          }
-        }
-
-        // Default: Attempt automatic GPS detection silently (no intrusive popup on launch)
-        await detectGpsLocation(false, false);
-      } catch (err) {
-        console.log('[LocationContext] Init error (non-fatal):', err);
-        setGpsStatus('OFF');
-      }
-    };
-
-    initializeLocation();
+  const saveToServer = useCallback(async (loc: ActiveLocation, force = false) => {
+    const last = lastServerSave.current;
+    if (!force && last && last.loc.source === loc.source &&
+        Date.now() - last.at < SERVER_SAVE_MIN_INTERVAL_MS && metersBetween(last.loc, loc) < SERVER_SAVE_MIN_MOVE_M) {
+      return;
+    }
+    try {
+      await api.put('/location/preference', toServer(loc), { timeout: 15000 });
+      lastServerSave.current = { at: Date.now(), loc };
+    } catch (err) {
+      console.log('[LocationContext] saving location to server failed (kept on phone):', err);
+    }
   }, []);
 
-  /**
-   * Background status check for GPS without affecting active manual selection
-   */
-  const checkBackgroundGpsStatus = async () => {
-    try {
-      const isEnabled = await locationService.isLocationServicesEnabled();
-      if (!isEnabled) return;
-      const perm = await locationService.getLocationPermissionState();
-      setPermissionState(perm);
-      if (perm === 'granted') {
-        const coords = await locationService.getLastKnownLocation();
-        if (coords) setGpsCoordinates(coords);
-      }
-    } catch {
-      // Non-critical background check
-    }
-  };
-
-  /**
-   * Attempt GPS location detection.
-   * Never throws blocking Alert dialogs or crashes.
-   */
+  /** One explicit GPS detection. `askPermission` must only be true after explaining why. */
   const detectGpsLocation = useCallback(
     async (force: boolean = false, showFallbackOnError: boolean = true): Promise<boolean> => {
+      if (detectingRef.current) return false;
+      detectingRef.current = true;
       setIsDetecting(true);
-      setGpsStatus('SEARCHING');
-
+      if (!isManualRef.current || force) setGpsStatus('SEARCHING');
       try {
-        // 1. Check if device location services (GPS toggle) are ON
-        const isEnabled = await locationService.isLocationServicesEnabled();
-        if (!isEnabled) {
-          setGpsStatus('OFF');
-          setIsDetecting(false);
-          if (showFallbackOnError && !isManual) {
-            setFallbackReason('gps_disabled');
+        const result = await locationService.detectCurrentPosition(force || showFallbackOnError);
+        setPermissionState(await locationService.getLocationPermissionState());
+        if (!result.ok) {
+          setLastError(result.reason);
+          setGpsStatus(
+            result.reason === 'gps_disabled' ? 'OFF' : result.reason === 'permission_denied' ? 'PERMISSION_DENIED' : 'ERROR'
+          );
+          if (isManualRef.current && !force) setGpsStatus('MANUAL');
+          if (showFallbackOnError && (force || !isManualRef.current)) {
+            setFallbackReason(result.reason);
             setFallbackVisible(true);
           }
           return false;
         }
 
-        // 2. Check & request permission
-        let perm = await locationService.getLocationPermissionState();
-        if (perm !== 'granted') {
-          perm = await locationService.requestLocationPermission();
-        }
-        setPermissionState(perm);
-
-        if (perm !== 'granted') {
-          setGpsStatus('PERMISSION_DENIED');
-          setIsDetecting(false);
-          if (showFallbackOnError && !isManual) {
-            setFallbackReason('permission_denied');
-            setFallbackVisible(true);
-          }
-          return false;
-        }
-
-        // 3. Acquire GPS coordinates safely
-        const coords = await locationService.getCurrentLocation();
-        if (coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number') {
-          setGpsCoordinates(coords);
-
-          // Get human-readable place name
-          const rev = await locationService.reverseGeocodeCoords(coords.latitude, coords.longitude);
-          lastGeocodedRef.current = { latitude: coords.latitude, longitude: coords.longitude };
-
-          const gpsLoc: ActiveLocation = {
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            name: rev.name || 'Current GPS Location',
-            address: rev.address,
-            locality: rev.locality,
-            source: 'GPS',
-            accuracy: coords.accuracy,
-            timestamp: Date.now(),
-          };
-
-          // If not explicitly set to manual or if forced, update active location
-          if (force || !isManual) {
-            setActiveLocation(gpsLoc);
-            setIsManual(false);
-            setGpsStatus('ACTIVE');
-            await AsyncStorage.setItem(STORAGE_LOCATION_MODE_KEY, 'gps');
-          } else {
-            // Keep manual active, but record GPS status as active for easy toggle
-            setGpsStatus('MANUAL');
-          }
-
-          setFallbackVisible(false);
-          setFallbackReason(null);
-          setIsDetecting(false);
+        const coords = result.coords;
+        setGpsCoordinates(coords);
+        setLastError(null);
+        if (isManualRef.current && !force) {
+          setGpsStatus('MANUAL'); // keep the user's chosen place
           return true;
         }
 
-        // 4. GPS couldn't acquire location
-        setGpsStatus('ERROR');
-        setIsDetecting(false);
-
-        if (showFallbackOnError && !isManual) {
-          setFallbackReason('unavailable');
-          setFallbackVisible(true);
-        }
-        return false;
+        const place = await locationService.reverseGeocodeCoords(coords.latitude, coords.longitude);
+        const gpsLoc = toActive({ ...place, latitude: coords.latitude, longitude: coords.longitude }, 'GPS', {
+          accuracy: coords.accuracy ?? null,
+        });
+        setActiveLocation(gpsLoc);
+        setIsManual(false);
+        setGpsStatus('ACTIVE');
+        setFallbackVisible(false);
+        setFallbackReason(null);
+        await Promise.all([
+          AsyncStorage.setItem(STORAGE_LOCATION_MODE_KEY, 'gps'),
+          AsyncStorage.setItem(STORAGE_LAST_GPS_KEY, JSON.stringify(gpsLoc)),
+        ]).catch(() => {});
+        if (gpsLoc.resolved !== false) saveToServer(gpsLoc, force);
+        return true;
       } catch (error) {
         console.log('[LocationContext] detectGpsLocation error:', error);
-        setGpsStatus('ERROR');
-        setIsDetecting(false);
-
-        if (showFallbackOnError && !isManual) {
+        setLastError('unavailable');
+        setGpsStatus(isManualRef.current ? 'MANUAL' : 'ERROR');
+        if (showFallbackOnError && !isManualRef.current) {
           setFallbackReason('unavailable');
           setFallbackVisible(true);
         }
         return false;
+      } finally {
+        detectingRef.current = false;
+        setIsDetecting(false);
       }
     },
-    [isManual]
+    [saveToServer]
   );
 
-  /**
-   * Keep the GPS location live while the app is in GPS mode, so it stays exact as the
-   * traveler moves (previously it was captured once at launch and went stale).
-   */
-  const trackingActive = !isManual && gpsStatus === 'ACTIVE';
-
+  // Startup: restore what the user chose/last saw, then refresh GPS only if already permitted
   useEffect(() => {
-    if (!trackingActive) return;
-
-    const metersBetween = (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) => {
-      const R = 6371000;
-      const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
-      const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
-      const h =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos((a.latitude * Math.PI) / 180) * Math.cos((b.latitude * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-      return 2 * R * Math.asin(Math.sqrt(h));
-    };
-
-    const stop = locationService.watchLocation(
-      async (coords) => {
-        // Ignore very coarse fixes so a network-only reading doesn't replace a good GPS fix
-        if ((coords.accuracy ?? 0) > 100) return;
-        setGpsCoordinates(coords);
-
-        let name: string | undefined;
-        let address: string | undefined;
-        let locality: string | undefined;
-        const last = lastGeocodedRef.current;
-        if (!last || metersBetween(last, coords) > 150) {
-          lastGeocodedRef.current = { latitude: coords.latitude, longitude: coords.longitude };
-          const rev = await locationService.reverseGeocodeCoords(coords.latitude, coords.longitude);
-          name = rev.name;
-          address = rev.address;
-          locality = rev.locality;
-        }
-
-        setActiveLocation((prev) =>
-          prev && prev.source === 'GPS'
-            ? {
-                ...prev,
-                latitude: coords.latitude,
-                longitude: coords.longitude,
-                accuracy: coords.accuracy,
-                name: name ?? prev.name,
-                address: address ?? prev.address,
-                locality: locality ?? prev.locality,
-                timestamp: Date.now(),
-              }
-            : prev
-        );
-      },
-      () => {},
-      { updateIntervalMs: 15000 }
-    );
-
-    return stop;
-  }, [trackingActive]);
-
-  /**
-   * Set and persist manual location across all features
-   */
-  const setManualLocation = useCallback(
-    async (loc: { latitude: number; longitude: number; name: string; address?: string }) => {
-      const manualLoc: ActiveLocation = {
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-        name: loc.name,
-        address: loc.address,
-        source: 'MANUAL',
-        timestamp: Date.now(),
-      };
-
-      setManualLocationState(manualLoc);
-      setActiveLocation(manualLoc);
-      setIsManual(true);
-      setGpsStatus('MANUAL');
-      setFallbackVisible(false);
-      setFallbackReason(null);
-
+    (async () => {
       try {
-        await Promise.all([
-          AsyncStorage.setItem(STORAGE_MANUAL_LOCATION_KEY, JSON.stringify(manualLoc)),
-          AsyncStorage.setItem(STORAGE_LOCATION_MODE_KEY, 'manual'),
+        const [savedManual, savedMode, savedGps] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_MANUAL_LOCATION_KEY),
+          AsyncStorage.getItem(STORAGE_LOCATION_MODE_KEY),
+          AsyncStorage.getItem(STORAGE_LAST_GPS_KEY),
         ]);
+        const manual = savedManual ? (JSON.parse(savedManual) as ActiveLocation) : null;
+        if (manual && typeof manual.latitude === 'number') setManualLocationState(manual);
+        if (savedMode === 'manual' && manual) {
+          setActiveLocation(manual);
+          setIsManual(true);
+          isManualRef.current = true;
+          setGpsStatus('MANUAL');
+          setPermissionState(await locationService.getLocationPermissionState());
+          return;
+        }
+        const lastGps = savedGps ? (JSON.parse(savedGps) as ActiveLocation) : null;
+        if (lastGps && typeof lastGps.latitude === 'number') setActiveLocation(lastGps); // shown with its age until refreshed
+        const perm = await locationService.getLocationPermissionState();
+        setPermissionState(perm);
+        if (perm === 'granted') {
+          await detectGpsLocation(false, false);
+        } else {
+          const denied = perm === 'denied' || perm === 'denied-forever';
+          setGpsStatus(denied ? 'PERMISSION_DENIED' : 'OFF');
+          if (denied) setLastError('permission_denied');
+        }
       } catch (err) {
-        console.log('[LocationContext] Error saving manual location:', err);
+        console.log('[LocationContext] init error (non-fatal):', err);
+        setGpsStatus('OFF');
       }
-    },
-    []
-  );
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  /**
-   * Reset / clear manual location and switch back to GPS
-   */
-  const clearManualLocation = useCallback(async () => {
+  // After sign-in: adopt the server-saved location when this phone has none (e.g. reinstall).
+  // After sign-out: forget the location on this phone.
+  useEffect(() => {
+    if (isAuthenticated) {
+      wasAuthenticated.current = true;
+      (async () => {
+        try {
+          const res = await api.get('/location/preference', { timeout: 15000 });
+          const row = res.data?.location;
+          if (!row) {
+            if (activeRef.current && activeRef.current.resolved !== false) saveToServer(activeRef.current, true);
+            return;
+          }
+          const server = fromServer(row);
+          lastServerSave.current = { at: Date.now(), loc: server };
+          if (!activeRef.current) {
+            setActiveLocation(server);
+            if (server.source === 'MANUAL') {
+              setManualLocationState(server);
+              setIsManual(true);
+              setGpsStatus('MANUAL');
+              await AsyncStorage.multiSet([
+                [STORAGE_MANUAL_LOCATION_KEY, JSON.stringify(server)],
+                [STORAGE_LOCATION_MODE_KEY, 'manual'],
+              ]);
+            }
+          }
+        } catch {
+          // offline: keep the phone's copy
+        }
+      })();
+    } else if (wasAuthenticated.current) {
+      wasAuthenticated.current = false;
+      AsyncStorage.multiRemove([STORAGE_MANUAL_LOCATION_KEY, STORAGE_LOCATION_MODE_KEY, STORAGE_LAST_GPS_KEY]).catch(() => {});
+      setActiveLocation(null);
+      setManualLocationState(null);
+      setIsManual(false);
+      lastServerSave.current = null;
+    }
+  }, [isAuthenticated, saveToServer]);
+
+  // Coordinates are known but no address yet (offline / geocoder down): retry the lookup
+  // without touching GPS, a few times, 20 s apart
+  const unresolvedKey =
+    activeLocation && activeLocation.resolved === false ? `${activeLocation.latitude},${activeLocation.longitude}` : null;
+  useEffect(() => {
+    if (!unresolvedKey) return;
+    let attempts = 0;
+    let cancelled = false;
+    const tryAgain = async () => {
+      const loc = activeRef.current;
+      if (cancelled || !loc || loc.resolved !== false) return;
+      const place = await locationService.reverseGeocodeCoords(loc.latitude, loc.longitude);
+      if (cancelled || !place.resolved) return;
+      const named = toActive({ ...place, latitude: loc.latitude, longitude: loc.longitude }, loc.source === 'GPS' ? 'GPS' : 'MANUAL', {
+        accuracy: loc.accuracy ?? null,
+        timestamp: loc.timestamp,
+      });
+      setActiveLocation(named);
+      if (named.source === 'GPS') {
+        AsyncStorage.setItem(STORAGE_LAST_GPS_KEY, JSON.stringify(named)).catch(() => {});
+        saveToServer(named, true);
+      }
+    };
+    tryAgain();
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (attempts > 3) clearInterval(timer);
+      else tryAgain();
+    }, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [unresolvedKey, saveToServer]);
+
+  // Back in the foreground with an old GPS fix: refresh once (no permission prompt)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      const loc = activeRef.current;
+      if (state === 'active' && !isManualRef.current && (!loc || Date.now() - (loc.timestamp || 0) > GPS_REFRESH_AFTER_MS)) {
+        locationService.getLocationPermissionState().then((perm) => {
+          if (perm === 'granted') detectGpsLocation(false, false);
+        });
+      }
+    });
+    return () => sub.remove();
+  }, [detectGpsLocation]);
+
+  const setManualLocation = useCallback(async (loc: PlaceInput) => {
+    const manualLoc = toActive(loc, 'MANUAL');
+    setManualLocationState(manualLoc);
+    setActiveLocation(manualLoc);
+    setIsManual(true);
+    isManualRef.current = true;
+    setGpsStatus('MANUAL');
+    setFallbackVisible(false);
+    setFallbackReason(null);
     try {
-      await Promise.all([
-        AsyncStorage.removeItem(STORAGE_MANUAL_LOCATION_KEY),
-        AsyncStorage.setItem(STORAGE_LOCATION_MODE_KEY, 'gps'),
+      await AsyncStorage.multiSet([
+        [STORAGE_MANUAL_LOCATION_KEY, JSON.stringify(manualLoc)],
+        [STORAGE_LOCATION_MODE_KEY, 'manual'],
       ]);
     } catch (err) {
-      console.log('[LocationContext] Error clearing manual location:', err);
+      console.log('[LocationContext] Error saving manual location:', err);
     }
+    saveToServer(manualLoc, true);
+  }, [saveToServer]);
 
+  /** Leave the manual place and use GPS again (asks for permission if needed). */
+  const clearManualLocation = useCallback(async () => {
+    await AsyncStorage.multiRemove([STORAGE_MANUAL_LOCATION_KEY]).catch(() => {});
+    await AsyncStorage.setItem(STORAGE_LOCATION_MODE_KEY, 'gps').catch(() => {});
     setManualLocationState(null);
     setIsManual(false);
-
-    // Re-detect GPS immediately
+    isManualRef.current = false;
     await detectGpsLocation(true, true);
   }, [detectGpsLocation]);
 
-  const retryGps = useCallback(async (): Promise<boolean> => {
-    return await detectGpsLocation(true, true);
-  }, [detectGpsLocation]);
+  const retryGps = useCallback(() => detectGpsLocation(true, true), [detectGpsLocation]);
 
   const showFallback = useCallback((reason: FallbackReason = 'unavailable') => {
     setFallbackReason(reason);
     setFallbackVisible(true);
   }, []);
-
   const dismissFallback = useCallback(() => {
     setFallbackVisible(false);
     setFallbackReason(null);
   }, []);
-
-  const continueWithoutLocation = useCallback(() => {
-    setFallbackVisible(false);
-    setFallbackReason(null);
-  }, []);
-
-  const openManualLocationSelection = useCallback(() => {
-    setFallbackVisible(false);
-    setFallbackReason(null);
-  }, []);
-
+  const continueWithoutLocation = dismissFallback;
+  const openManualLocationSelection = dismissFallback;
   const openSettings = useCallback(async () => {
     await locationService.openLocationSettings();
   }, []);
@@ -402,6 +420,7 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
         manualLocation,
         gpsCoordinates,
         permissionState,
+        lastError,
         fallbackVisible,
         fallbackReason,
         detectGpsLocation,

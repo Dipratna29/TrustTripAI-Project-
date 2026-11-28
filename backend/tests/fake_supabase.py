@@ -39,6 +39,14 @@ class _Query:
         self.op, self.payload = "insert", payload
         return self
 
+    def upsert(self, payload, on_conflict=None):
+        self.op, self.payload, self.conflict = "upsert", payload, on_conflict
+        return self
+
+    def delete(self):
+        self.op = "delete"
+        return self
+
     # --- filters -----------------------------------------------------------
     @property
     def not_(self):
@@ -64,15 +72,25 @@ class _Query:
     def is_(self, col, val):
         return self._add(lambda r: r.get(col) is None if val == "null" else r.get(col) == val)
 
+    @staticmethod
+    def _cmp_key(a, b):
+        """Numbers compare numerically (like Postgres), everything else as text (ISO dates sort as text)."""
+        if isinstance(a, (int, float)) and not isinstance(a, bool):
+            try:
+                return float(a), float(b)
+            except (TypeError, ValueError):
+                pass
+        return str(a), str(b)
+
     def gte(self, col, val):
-        return self._add(lambda r: r.get(col) is not None and str(r.get(col)) >= str(val))
+        return self._add(lambda r: r.get(col) is not None and self._cmp_key(r.get(col), val)[0] >= self._cmp_key(r.get(col), val)[1])
 
     def lte(self, col, val):
-        return self._add(lambda r: r.get(col) is not None and str(r.get(col)) <= str(val))
+        return self._add(lambda r: r.get(col) is not None and self._cmp_key(r.get(col), val)[0] <= self._cmp_key(r.get(col), val)[1])
 
     def ilike(self, col, pattern):
-        p = pattern.lower().replace("%", "")
         starts, ends = not pattern.startswith("%"), not pattern.endswith("%")
+        p = pattern.lower().strip("%").replace("\\_", "_").replace("\\%", "%").replace("\\\\", "\\")
         def match(r):
             v = str(r.get(col) or "").lower()
             if starts and ends:
@@ -113,7 +131,24 @@ class _Query:
                 out.append(copy.deepcopy(row))
             return _Result(data=out, count=None)
 
+        if self.op == "upsert":
+            items = self.payload if isinstance(self.payload, list) else [self.payload]
+            key = self.conflict or PRIMARY_KEYS.get(self.table, "id")
+            out = []
+            for item in items:
+                existing = next((r for r in rows if r.get(key) == item.get(key)), None)
+                if existing is not None:
+                    existing.update(item)
+                    out.append(copy.deepcopy(existing))
+                else:
+                    rows.append(dict(item))
+                    out.append(copy.deepcopy(item))
+            return _Result(data=out, count=None)
+
         matched = [r for r in rows if all(f(r) for f in self.filters)]
+        if self.op == "delete":
+            self.db.tables[self.table] = [r for r in rows if r not in matched]
+            return _Result(data=copy.deepcopy(matched), count=None)
         if self.op == "update":
             for r in matched:
                 r.update(self.payload)

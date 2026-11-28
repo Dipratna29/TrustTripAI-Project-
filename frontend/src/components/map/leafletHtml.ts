@@ -1,6 +1,6 @@
 /**
  * Self-contained Leaflet page used by LeafletMap (WebView on Android/iOS, iframe on web).
- * Free tiles (CARTO Voyager on OpenStreetMap data) - no Google Maps API key or billing needed.
+ * Free, key-less Esri tiles (satellite imagery + street map) - no Google Maps API key or billing needed.
  */
 
 export type MapMarker = {
@@ -12,6 +12,10 @@ export type MapMarker = {
   color?: string;
   /** Optional radius (meters) drawn as a translucent zone around the marker */
   radius?: number;
+  /** Fill opacity of the zone circle (default 0.12) */
+  zoneOpacity?: number;
+  /** Dot size in px (default 9, selected 12) */
+  size?: number;
 };
 
 export type MapPayload = {
@@ -21,6 +25,10 @@ export type MapPayload = {
   user?: { latitude: number; longitude: number; accuracy?: number | null } | null;
   selectedId?: string | number | null;
   fitToMarkers?: boolean;
+  /** Initial base map; the user can switch with the Satellite / Map control. Default satellite. */
+  baseLayer?: "satellite" | "streets";
+  /** Push the zoom / layer controls down (px) when the screen overlays a header on the map */
+  controlsTop?: number;
 };
 
 export function buildLeafletHtml(initial: MapPayload) {
@@ -57,11 +65,28 @@ export function buildLeafletHtml(initial: MapPayload) {
   var state = ${json};
   var map = L.map("map", { zoomControl: true, attributionControl: true })
     .setView([state.center.latitude, state.center.longitude], state.zoom || 14);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    maxZoom: 19,
-    subdomains: "abcd",
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
-  }).addTo(map);
+  // Esri World Imagery (satellite) with place-name and road labels, plus Esri World Street Map.
+  // Both are key-less (CARTO now requires an API key and returned "API KEY REQUIRED" tiles).
+  var ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+  var esriAttr = "Tiles &copy; Esri, Maxar, Earthstar Geographics, GIS User Community";
+  var satellite = L.layerGroup([
+    L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 18, attribution: esriAttr }),
+    L.tileLayer(ESRI + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 18, opacity: 0.8 }),
+    L.tileLayer(ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 18 })
+  ]);
+  var streets = L.tileLayer(ESRI + "World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, maxNativeZoom: 18, attribution: "Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+  });
+  (state.baseLayer === "streets" ? streets : satellite).addTo(map);
+  L.control.layers({ "Satellite": satellite, "Map": streets }, null, { position: "topright", collapsed: false }).addTo(map);
+  if (state.controlsTop) {
+    Array.prototype.forEach.call(document.querySelectorAll(".leaflet-top"), function (el) { el.style.top = state.controlsTop + "px"; });
+  }
+  var tileErrors = 0;
+  map.on("tileerror", function () {
+    tileErrors += 1;
+    if (tileErrors === 8) post({ type: "error", message: "tiles-failed" });
+  });
 
   var layer = L.layerGroup().addTo(map);
   var userLayer = L.layerGroup().addTo(map);
@@ -77,10 +102,12 @@ export function buildLeafletHtml(initial: MapPayload) {
       var color = m.color || "#00C292";
       var selected = next.selectedId != null && String(next.selectedId) === String(m.id);
       if (m.radius) {
-        L.circle([m.latitude, m.longitude], { radius: m.radius, color: color, weight: 1, fillOpacity: 0.12 }).addTo(layer);
+        var zone = L.circle([m.latitude, m.longitude], { radius: m.radius, color: color, weight: 2, fillColor: color, fillOpacity: m.zoneOpacity != null ? m.zoneOpacity : 0.12 }).addTo(layer);
+        zone.bindPopup("<b>" + esc(m.title) + "</b>" + (m.subtitle ? "<br/>" + esc(m.subtitle) : ""));
+        zone.on("click", function () { post({ type: "markerPress", id: m.id }); });
       }
       var marker = L.circleMarker([m.latitude, m.longitude], {
-        radius: selected ? 12 : 9, color: "#ffffff", weight: 3, fillColor: color, fillOpacity: 1
+        radius: selected ? (m.size || 9) + 3 : (m.size || 9), color: "#ffffff", weight: 2, fillColor: color, fillOpacity: 1
       }).addTo(layer);
       marker.bindPopup("<b>" + esc(m.title) + "</b>" + (m.subtitle ? "<br/>" + esc(m.subtitle) : ""));
       marker.on("click", function () { post({ type: "markerPress", id: m.id }); });

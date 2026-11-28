@@ -13,10 +13,16 @@ const localGoogleServices = path.join(__dirname, "google-services.json");
 const googleServicesFile =
   process.env.GOOGLE_SERVICES_JSON || (fs.existsSync(localGoogleServices) ? "./google-services.json" : undefined);
 
+// APP_VARIANT=development builds a separate "TrustTrip Dev" app (com.trusttrip.app.dev) that installs
+// next to the live Play/EAS app on the same phone, for USB testing. Release builds are unaffected.
+const IS_DEV_VARIANT = process.env.APP_VARIANT === "development";
+
 module.exports = ({ config }) => ({
   ...config,
+  ...(IS_DEV_VARIANT ? { name: "TrustTrip Dev", scheme: "trusttrip-dev" } : {}),
   android: {
     ...config.android,
+    ...(IS_DEV_VARIANT ? { package: `${config.android.package}.dev` } : {}),
     ...(googleServicesFile ? { googleServicesFile } : {}),
   },
   extra: {

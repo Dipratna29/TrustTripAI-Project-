@@ -12,7 +12,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import api from "../../config/api";
-import { distanceKm, fetchFacilities, fetchOffers, fetchWeather, getCachedWeather } from "../placesService";
+import { distanceKm, fetchFacilities, fetchNearbySafetyPoints, fetchOffers, fetchWeather, getCachedWeather, mergeSafetyPoints } from "../placesService";
 
 const WEATHER = { success: true, temperature_c: 35, feels_like_c: 36, condition: "Overcast", icon: "cloudy", is_day: true, provider: "Open-Meteo" };
 
@@ -80,5 +80,34 @@ describe("fetchOffers", () => {
   it("returns an empty list for a non-array payload", async () => {
     (api.get as jest.Mock).mockResolvedValue({ data: { success: false } });
     await expect(fetchOffers()).resolves.toEqual([]);
+  });
+});
+
+
+describe("nearby safety points (OpenStreetMap)", () => {
+  it("sends only a ~1 km position and computes exact distance on the phone", async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { places: [
+      { id: "osm:n1", name: "Shivaji Nagar Police Station", category: "Police Station", latitude: 16.6912, longitude: 74.4605, is_verified: false },
+      { id: "osm:n2", name: "", category: "Police Station", latitude: 16.7, longitude: 74.4 },
+    ] } });
+    const list = await fetchNearbySafetyPoints({ latitude: 16.723123, longitude: 74.437045 });
+    expect(api.get).toHaveBeenCalledWith("/location/nearby",
+      expect.objectContaining({ params: { lat: "16.72", lon: "74.44", types: "police,hospital" } }));
+    expect(list).toHaveLength(1); // unnamed entries are dropped
+    expect(list[0]).toMatchObject({ source: "openstreetmap", is_verified: false });
+    expect(list[0].distance_km).toBeCloseTo(distanceKm(16.723123, 74.437045, 16.6912, 74.4605), 5);
+  });
+
+  it("prefers verified facilities and drops OpenStreetMap duplicates within 150 m", () => {
+    const verified = [{ id: 1, name: "Shivaji Nagar PS", category: "Police Station", latitude: 16.6912, longitude: 74.4605,
+      is_verified: true, is_stale: false, distance_km: 4.3 }];
+    const osm = [
+      { id: "osm:n1", name: "Shivaji Nagar Police Station", category: "Police Station", latitude: 16.6913, longitude: 74.4606,
+        is_verified: false, is_stale: false, distance_km: 4.3, source: "openstreetmap" as const },
+      { id: "osm:n2", name: "IGM Hospital", category: "Hospital", latitude: 16.6914, longitude: 74.4606,
+        is_verified: false, is_stale: false, distance_km: 1.2, source: "openstreetmap" as const },
+    ];
+    const merged = mergeSafetyPoints(verified, osm);
+    expect(merged.map((m) => m.id)).toEqual(["osm:n2", 1]); // the hospital is kept (different kind), sorted by distance
   });
 });

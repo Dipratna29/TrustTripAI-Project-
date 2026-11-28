@@ -29,18 +29,8 @@ type Guide = {
   status: string;
   rating: number;
   booked_by_user?: boolean;
+  photo_url?: string | null;
 };
-
-const guideImages = [
-  "https://randomuser.me/api/portraits/men/11.jpg",
-  "https://randomuser.me/api/portraits/women/21.jpg",
-  "https://randomuser.me/api/portraits/men/31.jpg",
-  "https://randomuser.me/api/portraits/women/41.jpg",
-  "https://randomuser.me/api/portraits/men/51.jpg",
-  "https://randomuser.me/api/portraits/women/61.jpg",
-  "https://randomuser.me/api/portraits/men/71.jpg",
-  "https://randomuser.me/api/portraits/women/81.jpg",
-];
 
 export default function GuideScreen() {
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -197,14 +187,17 @@ export default function GuideScreen() {
         ) : (
           filteredGuides.map((guide, index) => {
             const isBooked = bookedGuideIds.has(guide.g_id);
-            const avatarUri = guideImages[index % guideImages.length];
 
             return (
               <SurfaceCard key={guide.g_id} style={styles.guideCard} variant="elevated">
                 <View style={styles.guideTopRow}>
-                  <View style={styles.avatarCircle}>
-                    <AppIcon name="person" size={26} color={colors.primary} />
-                  </View>
+                  {guide.photo_url ? (
+                    <Image source={{ uri: guide.photo_url }} style={styles.avatarPhoto} accessibilityLabel={`Photo of ${guide.name}`} />
+                  ) : (
+                    <View style={styles.avatarCircle}>
+                      <AppIcon name="person" size={26} color={colors.primary} />
+                    </View>
+                  )}
                   <View style={{ flex: 1, marginLeft: 14 }}>
                     <View style={styles.nameRow}>
                       <Text style={typography.h4}>{guide.name}</Text>
@@ -320,6 +313,14 @@ const styles = StyleSheet.create({
     borderColor: "rgba(0, 194, 146, 0.25)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  avatarPhoto: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1.5,
+    borderColor: "rgba(0, 194, 146, 0.25)",
   },
   avatar: {
     width: 60,

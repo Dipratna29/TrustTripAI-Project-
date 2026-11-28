@@ -85,6 +85,13 @@ export const LocationFallbackModal: React.FC<LocationFallbackModalProps> = ({
           hint: 'Allow location in device settings or select your location manually.',
           canOpenSettings: true,
         };
+      case 'timeout':
+        return {
+          title: "Couldn't detect your location",
+          subtitle: 'Your phone took too long to get a GPS fix (this happens indoors or with a weak signal).',
+          hint: 'Move near a window or outdoors and try again, or select your location manually.',
+          canOpenSettings: false,
+        };
       case 'network_failure':
         return {
           title: "Couldn't detect your location",

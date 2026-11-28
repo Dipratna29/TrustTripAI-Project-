@@ -42,6 +42,9 @@ import NotificationsScreen from "../screens/NotificationsScreen";
 import DebugAxiosErrorsScreen from "../screens/DebugAxiosErrorsScreen";
 import SelectLocationScreen from "../screens/SelectLocationScreen";
 import OffersScreen from "../screens/OffersScreen";
+import EditProfileScreen from "../screens/EditProfileScreen";
+import ChangePasswordScreen from "../screens/ChangePasswordScreen";
+import VerifyPhoneScreen from "../screens/VerifyPhoneScreen";
 import { LocationProvider } from "../context/LocationContext";
 import LocationFallbackModal from "../components/common/LocationFallbackModal";
 
@@ -51,9 +54,12 @@ type RootStackParamList = {
   Home: undefined;
   SelectLocation: undefined;
   Notifications: { selectedNotification?: any; notificationId?: number } | undefined;
-  Login: undefined;
+  Login: { notice?: string } | undefined;
   Register: undefined;
-  Profile: undefined;
+  Profile: { notice?: string } | undefined;
+  EditProfile: undefined;
+  ChangePassword: undefined;
+  VerifyPhone: undefined;
   MyComplaints: undefined;
   Dashboard: undefined;
   MyOrders: undefined;
@@ -78,7 +84,7 @@ type RootStackParamList = {
 };
 
 function RootNavigationContent() {
-  const { isAuthenticated, isLoading, logout } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
   const navigationRef = useRef<any>(null);
 
   // Push notifications hook
@@ -179,9 +185,10 @@ function RootNavigationContent() {
               <Stack.Screen name="Home" component={HomeScreen} />
               <Stack.Screen name="SelectLocation" component={SelectLocationScreen} />
               <Stack.Screen name="Notifications" component={NotificationsScreen} />
-              <Stack.Screen name="Profile">
-                {(props) => <ProfileScreen {...props} logoutUser={logout} />}
-              </Stack.Screen>
+              <Stack.Screen name="Profile" component={ProfileScreen} />
+              <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+              <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+              <Stack.Screen name="VerifyPhone" component={VerifyPhoneScreen} />
               <Stack.Screen name="MyComplaints" component={MyComplaintsScreen} />
               <Stack.Screen name="Dashboard" component={DashboardScreen} />
               <Stack.Screen name="MyOrders" component={MyOrdersScreen} />

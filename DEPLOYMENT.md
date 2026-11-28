@@ -20,7 +20,11 @@ Maps use OpenStreetMap/CARTO tiles through Leaflet, and translation falls back a
    - `backend/database/migrations/001_admin_tables.sql`
    - `backend/database/migrations/002_razorpay_payment_integration.sql`
    - `backend/database/migrations/003_cod_and_profile_photo.sql` (Cash on Delivery columns, `users.profile_photo_url`, public `avatars` bucket)
-   - `backend/database/migrations/004_admin_events_and_password_reset.sql` (admin Notification Center: `admin_events` table and triggers, missing order columns, `password_reset_codes`). All migrations are idempotent: re-running one is safe.
+   - `backend/database/migrations/004_admin_events_and_password_reset.sql` (admin Notification Center: `admin_events` table and triggers, missing order columns, `password_reset_codes`).
+   - `backend/database/migrations/005_auth_sessions_and_profile.sql` (server-side sessions, account lockout, email, unique indexes, RLS on `users`; see `docs/AUTH_AND_PROFILE.md`).
+   - `backend/database/migrations/006_location_preferences_and_dashboard.sql` (saved traveler location, dashboard indexes).
+   - `backend/database/migrations/007_admin_safety_zones.sql` (admin-marked danger/caution zones and hidden automatic zones for the Safety Map Manager).
+   - `backend/database/migrations/008_guide_and_item_photos.sql` (guide photos and inventory images uploaded from the admin panel; creates the public `media` storage bucket). All migrations are idempotent: re-running one is safe.
 3. **Project Settings → API**: copy the Project URL and the `service_role` key (backend only, never ship it in the app).
 
 ## 2. Backend API on Render

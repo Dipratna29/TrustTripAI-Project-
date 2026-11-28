@@ -15,6 +15,8 @@ import {
   CreditCard,
   Bell,
   ShieldCheck,
+  CalendarCheck,
+  MapPinned,
   FileText,
   Settings,
   LogOut,
@@ -124,9 +126,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <span>Users</span>
           </NavLink>
 
+          <NavLink to="/security" className={navLinkClass} onClick={onClose}>
+            <ShieldCheck className="w-4 h-4 text-emerald-500" />
+            <span>Account Security</span>
+          </NavLink>
+
           <NavLink to="/sos" className={navLinkClass} onClick={onClose}>
             <AlertOctagon className="w-4 h-4 text-rose-500" />
             <span>SOS Incidents</span>
+          </NavLink>
+
+          <NavLink to="/safety-map" className={navLinkClass} onClick={onClose}>
+            <MapPinned className="w-4 h-4 text-red-500" />
+            <span>Safety Map Manager</span>
           </NavLink>
 
           <NavLink to="/complaints" className={navLinkClass} onClick={onClose}>
@@ -176,6 +188,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           <NavLink to="/guides" className={navLinkClass} onClick={onClose}>
             <Compass className="w-4 h-4 text-teal-500" />
             <span>Guides</span>
+          </NavLink>
+
+          <NavLink to="/guide-bookings" className={navLinkClass} onClick={onClose}>
+            <CalendarCheck className="w-4 h-4 text-teal-500" />
+            <span>Guide Bookings</span>
+          </NavLink>
+
+          <NavLink to="/crowd-zones" className={navLinkClass} onClick={onClose}>
+            <MapPinned className="w-4 h-4 text-sky-500" />
+            <span>Crowd Zones</span>
           </NavLink>
 
           <NavLink to="/facilities" className={navLinkClass} onClick={onClose}>

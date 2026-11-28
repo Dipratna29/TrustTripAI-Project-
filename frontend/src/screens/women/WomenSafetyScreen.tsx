@@ -14,7 +14,8 @@ import { useNavigation } from "@react-navigation/native";
 import CosmicBackground from "../../components/common/CosmicBackground";
 import AppIcon from "../../components/common/AppIcon";
 import { useLocationContext } from "../../context/LocationContext";
-import { Facility, fetchFacilities } from "../../services/placesService";
+import { Facility, fetchFacilities, fetchNearbySafetyPoints, mergeSafetyPoints } from "../../services/placesService";
+import LeafletMap from "../../components/map/LeafletMap";
 import { colors, radius } from "../../theme";
 
 type Tab = "Nearby" | "Helplines" | "All";
@@ -44,7 +45,10 @@ export default function WomenSafetyScreen() {
   const { activeLocation, isDetecting } = useLocationContext();
   const [tab, setTab] = useState<Tab>("Nearby");
   const [category, setCategory] = useState("All");
-  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [verified, setVerified] = useState<Facility[]>([]);
+  const [osmPoints, setOsmPoints] = useState<Facility[]>([]);
+  const [osmError, setOsmError] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,11 +59,20 @@ export default function WomenSafetyScreen() {
     async (isRefresh = false) => {
       isRefresh ? setRefreshing(true) : setLoading(true);
       setError(null);
+      const osmTask = origin
+        ? fetchNearbySafetyPoints(origin)
+            .then((list) => {
+              setOsmPoints(list);
+              setOsmError(false);
+            })
+            .catch(() => setOsmError(true))
+        : Promise.resolve();
       try {
-        setFacilities(await fetchFacilities(origin));
+        setVerified(await fetchFacilities(origin));
       } catch (err: any) {
         setError(err?.request && !err?.response ? "You're offline. Helplines below still work." : "Couldn't load safety facilities.");
       } finally {
+        await osmTask;
         setLoading(false);
         setRefreshing(false);
       }
@@ -71,6 +84,8 @@ export default function WomenSafetyScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const facilities = useMemo(() => mergeSafetyPoints(verified, osmPoints), [verified, osmPoints]);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(facilities.map((f) => f.category).filter(Boolean)))],
@@ -119,6 +134,11 @@ export default function WomenSafetyScreen() {
             <View style={[styles.badge, { backgroundColor: "rgba(16,185,129,0.12)" }]}>
               <AppIcon name="checkmark-circle" size={12} color={colors.success} />
               <Text style={[styles.badgeText, { color: colors.success }]}>Verified by TrustTrip</Text>
+            </View>
+          ) : f.source === "openstreetmap" ? (
+            <View style={[styles.badge, { backgroundColor: "rgba(59,130,246,0.12)" }]}>
+              <AppIcon name="map" size={12} color="#2563EB" />
+              <Text style={[styles.badgeText, { color: "#2563EB" }]}>From OpenStreetMap</Text>
             </View>
           ) : (
             <View style={[styles.badge, { backgroundColor: "rgba(245,158,11,0.14)" }]}>
@@ -232,7 +252,9 @@ export default function WomenSafetyScreen() {
                 <Text style={styles.noticeText}>
                   {tab === "Nearby" && !origin
                     ? "Set your location to see facilities near you."
-                    : "TrustTrip hasn't verified safety facilities in this area yet. Use the helplines, which work everywhere in India."}
+                    : osmError
+                    ? "Nearby police stations and hospitals couldn't be loaded right now. Pull down to retry, or use the helplines."
+                    : "No police stations or hospitals are listed nearby. Use the helplines, which work everywhere in India."}
                 </Text>
                 <View style={{ flexDirection: "row", gap: 16, marginTop: 8 }}>
                   <TouchableOpacity onPress={() => setTab("Helplines")}>
@@ -246,7 +268,41 @@ export default function WomenSafetyScreen() {
                 </View>
               </View>
             ) : (
-              <View style={{ gap: 12 }}>{visible.map(renderFacility)}</View>
+              <View style={{ gap: 12 }}>
+                {origin ? (
+                  <View style={styles.mapBox}>
+                    <LeafletMap
+                      style={{ flex: 1 }}
+                      center={{ latitude: origin.latitude, longitude: origin.longitude }}
+                      zoom={13}
+                      fitToMarkers
+                      selectedId={selectedId}
+                      user={{ latitude: origin.latitude, longitude: origin.longitude, accuracy: activeLocation?.accuracy ?? null }}
+                      markers={visible
+                        .filter((f) => f.latitude != null && f.longitude != null)
+                        .slice(0, 40)
+                        .map((f) => ({
+                          id: f.id,
+                          latitude: f.latitude as number,
+                          longitude: f.longitude as number,
+                          title: f.name,
+                          subtitle: `${f.category}${f.distance_km != null ? ` · ${formatKm(f.distance_km)}` : ""}${f.is_verified ? " · verified" : ""}`,
+                          color: iconFor(f.category || "").color,
+                        }))}
+                      onMarkerPress={(id) => setSelectedId(id)}
+                    />
+                  </View>
+                ) : null}
+                {osmError ? (
+                  <Text style={styles.meta}>Couldn't load nearby police stations and hospitals from OpenStreetMap. Pull down to retry.</Text>
+                ) : null}
+                {visible.map(renderFacility)}
+                {visible.some((f) => f.source === "openstreetmap") ? (
+                  <Text style={styles.meta}>
+                    Places marked "From OpenStreetMap" are public map data and not verified by TrustTrip. Map tiles © Esri; data © OpenStreetMap contributors.
+                  </Text>
+                ) : null}
+              </View>
             )}
           </>
         )}
@@ -263,6 +319,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
   headerSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  mapBox: { height: 260, borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: colors.border },
   scrollContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32 },
   locationBar: {
     flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.pill,

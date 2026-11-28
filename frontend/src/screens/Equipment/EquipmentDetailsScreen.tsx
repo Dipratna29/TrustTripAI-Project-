@@ -10,6 +10,7 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api from "../../config/api";
@@ -234,9 +235,13 @@ export default function EquipmentDetailsScreen({ route, navigation }: any) {
         >
           {/* HERO CARD */}
           <SurfaceCard style={styles.heroCard} variant="elevated">
-            <View style={styles.iconCircle}>
-              <AppIcon name="cube" size={36} color={colors.primary} />
-            </View>
+            {item.image_url ? (
+              <Image source={{ uri: item.image_url }} style={styles.heroPhoto} resizeMode="cover" accessibilityLabel={item.name} />
+            ) : (
+              <View style={styles.iconCircle}>
+                <AppIcon name="cube" size={36} color={colors.primary} />
+              </View>
+            )}
             <Text style={styles.equipmentName}>{item.name}</Text>
             <View style={styles.badgeRow}>
               <StatusBadge
@@ -513,6 +518,13 @@ const styles = StyleSheet.create({
     padding: 22,
     marginBottom: 14,
     borderColor: colors.primaryBorder,
+  },
+  heroPhoto: {
+    width: "100%",
+    height: 200,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+    marginBottom: 14,
   },
   iconCircle: {
     width: 64,

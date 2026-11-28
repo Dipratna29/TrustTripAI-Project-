@@ -9,6 +9,7 @@ import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { formatCurrency } from '../../utils/formatters';
+import { ImageUpload } from '../../components/common/ImageUpload';
 
 export const InventoryPage: React.FC = () => {
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -20,6 +21,9 @@ export const InventoryPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  // Image chosen while creating an item; uploaded once the item exists
+  const [pendingImage, setPendingImage] = useState<File | null>(null);
 
   // Modals state
   const [isItemModalOpen, setIsItemModalOpen] = useState<boolean>(false);
@@ -98,6 +102,7 @@ export const InventoryPage: React.FC = () => {
       image_url: '',
       description: '',
     });
+    setPendingImage(null);
     setIsItemModalOpen(true);
   };
 
@@ -125,7 +130,15 @@ export const InventoryPage: React.FC = () => {
       if (editingItem) {
         await api.put(`/api/admin/inventory/${editingItem.id}`, itemForm);
       } else {
-        await api.post('/api/admin/inventory', itemForm);
+        const res = await api.post('/api/admin/inventory', itemForm);
+        const newId = res?.data?.id;
+        if (pendingImage && newId) {
+          try {
+            await api.upload(`/api/admin/inventory/${newId}/image`, 'image', pendingImage);
+          } catch (err: any) {
+            alert(`Item saved, but the image upload failed: ${err.message || 'unknown error'}. Edit the item to try again.`);
+          }
+        }
       }
       setIsItemModalOpen(false);
       fetchInventory();
@@ -384,6 +397,45 @@ export const InventoryPage: React.FC = () => {
         subtitle="Configure catalog details, pricing, and minimum stock threshold"
       >
         <form onSubmit={handleItemSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              Product Image
+            </label>
+            {editingItem ? (
+              <ImageUpload
+                currentUrl={itemForm.image_url || null}
+                name={itemForm.name}
+                uploadUrl={`/api/admin/inventory/${editingItem.id}/image`}
+                removeUrl={`/api/admin/inventory/${editingItem.id}/image`}
+                field="image"
+                urlKey="image_url"
+                square
+                onChange={(url) => {
+                  setItemForm((f) => ({ ...f, image_url: url || '' }));
+                  setEditingItem({ ...editingItem, image_url: url || undefined });
+                  setItems((list) => list.map((it) => (it.id === editingItem.id ? { ...it, image_url: url || undefined } : it)));
+                }}
+              />
+            ) : (
+              <div className="flex items-center gap-4">
+                {pendingImage ? (
+                  <img src={URL.createObjectURL(pendingImage)} alt="" className="w-20 h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-700" />
+                ) : (
+                  <div className="w-20 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400"><Package className="w-8 h-8" /></div>
+                )}
+                <div className="space-y-1">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setPendingImage(e.target.files?.[0] || null)}
+                    className="block text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-slate-700 dark:file:text-slate-200 file:text-xs file:font-semibold"
+                  />
+                  <p className="text-xs text-slate-400">Optional · JPG, PNG or WebP · max 5 MB · uploaded when you save</p>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -488,7 +540,7 @@ export const InventoryPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Image URL
+                Or image URL
               </label>
               <input
                 type="url"

@@ -24,6 +24,10 @@ class ApiClient {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
+    // Let the browser set the multipart boundary for file uploads
+    if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
+      delete headers['Content-Type'];
+    }
 
     try {
       const response = await fetch(url, {
@@ -42,7 +46,11 @@ class ApiClient {
             window.location.href = '/login?expired=true';
           }
         }
-        throw new Error(data.message || `Request failed with status ${response.status}`);
+        // Keep the server's response (e.g. per-field `errors`) for forms
+        const apiError: any = new Error(data.message || `Request failed with status ${response.status}`);
+        apiError.status = response.status;
+        apiError.data = data;
+        throw apiError;
       }
 
       return data as T;
@@ -50,6 +58,13 @@ class ApiClient {
       console.error(`API Error on [${options.method || 'GET'}] ${url}:`, error.message);
       throw error;
     }
+  }
+
+  /** multipart/form-data upload (e.g. images): `field` is the form field name the API expects */
+  public upload<T = any>(endpoint: string, field: string, file: File): Promise<T> {
+    const form = new FormData();
+    form.append(field, file);
+    return this.request<T>(endpoint, { method: 'POST', body: form });
   }
 
   public get<T = any>(endpoint: string, params?: Record<string, any>): Promise<T> {

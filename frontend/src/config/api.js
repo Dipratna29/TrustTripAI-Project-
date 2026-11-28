@@ -42,7 +42,7 @@ api.interceptors.response.use(
     try {
       if (error.response) {
         if (error.response.status === 401 && error.response.data?.error === "unauthorized") {
-          notifyUnauthorized();
+          notifyUnauthorized(error.response.data?.message);
         }
         AxiosErrorLogger.logError({
           type: 'response',

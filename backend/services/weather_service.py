@@ -1,6 +1,10 @@
 """
-Current weather via Open-Meteo (free, no API key; base URL configurable with WEATHER_API_URL).
-Results are cached ~10 minutes per ~1 km grid cell so the free provider is not hammered.
+Current weather via Open-Meteo (primary; free, no API key; base URL configurable with
+WEATHER_API_URL) with MET Norway as the fallback provider.
+
+Results are cached ~10 minutes per ~1 km grid cell so the free providers are not hammered.
+If every provider fails, the last good result for that cell (up to 6 hours old) is returned
+marked `stale: true`, so the app can show it clearly labelled instead of nothing.
 """
 
 import logging
@@ -14,6 +18,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 CACHE_TTL_SECONDS = 600
+STALE_MAX_SECONDS = 6 * 3600
 _cache: Dict[Tuple[float, float], Tuple[float, Dict[str, Any]]] = {}
 _lock = threading.Lock()
 
@@ -61,7 +66,11 @@ def _open_meteo(lat: float, lon: float) -> Dict[str, Any]:
         _base_url(),
         params={
             "latitude": lat, "longitude": lon, "timezone": "auto",
-            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,"
+                       "wind_direction_10m,precipitation,uv_index,is_day",
+            "daily": "sunrise,sunset,uv_index_max,precipitation_probability_max",
+            "forecast_days": 1,
+            "wind_speed_unit": "kmh",
         },
         headers={"User-Agent": USER_AGENT},
         timeout=8,
@@ -73,11 +82,27 @@ def _open_meteo(lat: float, lon: float) -> Dict[str, Any]:
         raise RuntimeError("Open-Meteo returned no data")
     code = int(cur.get("weather_code") or 0)
     label, icon = WMO.get(code, ("Unknown", "cloudy"))
+    body = resp.json() or {}
+    daily = body.get("daily") or {}
+
+    def _first(key):
+        values = daily.get(key)
+        return values[0] if isinstance(values, list) and values else None
+
     return {
         "temperature_c": round(float(cur["temperature_2m"]), 1),
         "feels_like_c": round(float(cur.get("apparent_temperature") or cur["temperature_2m"]), 1),
         "humidity": cur.get("relative_humidity_2m"),
         "wind_kph": cur.get("wind_speed_10m"),
+        "wind_direction_deg": cur.get("wind_direction_10m"),
+        "wind_direction": _compass(cur.get("wind_direction_10m")),
+        "precipitation_mm": cur.get("precipitation"),
+        "precipitation_probability": _first("precipitation_probability_max"),
+        "uv_index": cur.get("uv_index") if cur.get("uv_index") is not None else None,
+        "uv_index_max": _first("uv_index_max"),
+        "sunrise": _first("sunrise"),
+        "sunset": _first("sunset"),
+        "timezone": body.get("timezone"),
         "condition": label,
         "icon": icon,
         "weather_code": code,
@@ -85,6 +110,15 @@ def _open_meteo(lat: float, lon: float) -> Dict[str, Any]:
         "observed_at": cur.get("time"),
         "provider": "Open-Meteo",
     }
+
+
+def _compass(degrees) -> Any:
+    try:
+        d = float(degrees) % 360
+    except (TypeError, ValueError):
+        return None
+    points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    return points[int((d + 22.5) // 45) % 8]
 
 
 def _met_norway(lat: float, lon: float) -> Dict[str, Any]:
@@ -112,11 +146,21 @@ def _met_norway(lat: float, lon: float) -> Dict[str, Any]:
         label, icon = MET_SYMBOLS.get(base, ("Unknown", "cloudy"))
     temp = round(float(details["air_temperature"]), 1)
     wind = details.get("wind_speed")
+    next_hour = ((first.get("data") or {}).get("next_1_hours") or {}).get("details") or {}
     return {
         "temperature_c": temp,
-        "feels_like_c": temp,
+        "feels_like_c": None,  # MET Norway does not provide an apparent temperature
         "humidity": details.get("relative_humidity"),
         "wind_kph": round(float(wind) * 3.6, 1) if wind is not None else None,
+        "wind_direction_deg": details.get("wind_from_direction"),
+        "wind_direction": _compass(details.get("wind_from_direction")),
+        "precipitation_mm": next_hour.get("precipitation_amount"),
+        "precipitation_probability": None,
+        "uv_index": None,
+        "uv_index_max": None,
+        "sunrise": None,
+        "sunset": None,
+        "timezone": None,
         "condition": label,
         "icon": icon,
         "weather_code": None,
@@ -134,7 +178,7 @@ def get_current_weather(lat: float, lon: float) -> Dict[str, Any]:
     with _lock:
         hit = _cache.get(key)
         if hit and now - hit[0] < CACHE_TTL_SECONDS:
-            return {**hit[1], "cached": True}
+            return {**hit[1], "cached": True, "stale": False, "fetched_at": _iso(hit[0])}
 
     data = None
     errors = []
@@ -148,13 +192,22 @@ def get_current_weather(lat: float, lon: float) -> Dict[str, Any]:
             errors.append(str(exc)[:80] or type(exc).__name__)
     if data is None:
         logger.warning("All weather providers failed: %s", "; ".join(errors))
+        if hit and now - hit[0] < STALE_MAX_SECONDS:
+            return {**hit[1], "cached": True, "stale": True, "fetched_at": _iso(hit[0])}
         if errors and all(e == "timeout" for e in errors):
             raise WeatherError("Weather service timed out", 504)
         raise WeatherError("Weather service is unavailable")
 
     with _lock:
+        if len(_cache) > 5000:
+            _cache.clear()
         _cache[key] = (now, data)
-    return {**data, "cached": False}
+    return {**data, "cached": False, "stale": False, "fetched_at": _iso(now)}
+
+
+def _iso(ts: float) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
 
 def clear_cache():

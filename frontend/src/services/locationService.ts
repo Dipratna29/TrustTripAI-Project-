@@ -15,7 +15,6 @@ import type {
   LocationTrackingConfig,
   ActiveLocation,
 } from './types';
-import { POPULAR_TRAVEL_LOCATIONS, CuratedLocation } from './locationConstants';
 
 // Default configuration
 const DEFAULT_CONFIG: LocationTrackingConfig = {
@@ -81,9 +80,10 @@ export const requestLocationPermission = async (): Promise<LocationPermissionSta
 /**
  * Get last known GPS coordinates (fast, low battery, instant fallback)
  */
-export const getLastKnownLocation = async (): Promise<LocationCoordinates | null> => {
+export const getLastKnownLocation = async (maxAgeMs: number = 10 * 60 * 1000): Promise<LocationCoordinates | null> => {
   try {
-    const location = await Location.getLastKnownPositionAsync();
+    // An old cached position would show the traveler somewhere they no longer are
+    const location = await Location.getLastKnownPositionAsync({ maxAge: maxAgeMs });
     if (!location) return null;
 
     return {
@@ -222,6 +222,40 @@ export const getCurrentLocation = async (): Promise<LocationCoordinates | null> 
   }
 };
 
+export type DetectFailure = 'gps_disabled' | 'permission_denied' | 'timeout' | 'unavailable';
+export type DetectResult = { ok: true; coords: LocationCoordinates } | { ok: false; reason: DetectFailure };
+
+/** Overall budget for one detection, so the UI never waits forever. */
+export const DETECT_TIMEOUT_MS = 25000;
+
+/**
+ * One explicit GPS detection with a clear failure reason. Requests permission only when
+ * `askPermission` is true (i.e. after the app has explained why location is needed).
+ */
+export const detectCurrentPosition = async (askPermission: boolean): Promise<DetectResult> => {
+  if (!(await isLocationServicesEnabled())) return { ok: false, reason: 'gps_disabled' };
+  let perm = await getLocationPermissionState();
+  if (perm !== 'granted' && askPermission) perm = await requestLocationPermission();
+  if (perm !== 'granted') return { ok: false, reason: 'permission_denied' };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), DETECT_TIMEOUT_MS);
+  });
+  try {
+    const result = await Promise.race([getCurrentLocation(), timeout]);
+    if (result === 'timeout') return { ok: false, reason: 'timeout' };
+    if (!result || typeof result.latitude !== 'number' || typeof result.longitude !== 'number') {
+      return { ok: false, reason: 'unavailable' };
+    }
+    return { ok: true, coords: result };
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
 /**
  * Watch location changes (for continuous tracking)
  */
@@ -262,96 +296,97 @@ export const watchLocation = (
   };
 };
 
-export type ReverseGeocodeResult = { name: string; address: string; locality?: string };
+/** Structured address for a point. Every field comes from a geocoder; nothing is guessed. */
+export type ReverseGeocodeResult = {
+  name: string;
+  address: string;
+  /** "City, State" for display, e.g. "Ichalkaranji, Maharashtra" */
+  locality?: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  countryCode?: string;
+  postcode?: string;
+  /** false when no geocoder could describe the point (only coordinates are known) */
+  resolved: boolean;
+  provider?: string;
+};
 
 // Google "plus codes" (e.g. PCFP+6Q4) are returned as place names on Android; they are not human readable
-const PLUS_CODE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}/i;
+const PLUS_CODE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}/i;
 const isMeaningfulName = (value?: string | null) =>
   !!value && !/^[0-9\s/-]+$/.test(value) && !PLUS_CODE.test(value.trim());
 
 const joinLocality = (city?: string | null, region?: string | null) =>
   [city, region].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(', ') || undefined;
 
-/**
- * Free OpenStreetMap reverse geocoder, used when the device geocoder fails or returns no city
- * (common on Android devices/emulators without Google Play geocoding).
- */
-const reverseGeocodeOsm = async (latitude: number, longitude: number): Promise<ReverseGeocodeResult | null> => {
+const uniqueJoin = (parts: (string | null | undefined)[]) =>
+  parts.filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(', ');
+
+/** Map a backend /location place into the app's shape. */
+export const fromServerPlace = (p: any): ReverseGeocodeResult => ({
+  name: p.name,
+  address: p.display_address || uniqueJoin([p.name, p.area, p.city, p.state, p.country]),
+  locality: joinLocality(p.city, p.state),
+  area: p.area || undefined,
+  city: p.city || undefined,
+  state: p.state || undefined,
+  country: p.country || undefined,
+  countryCode: p.country_code || undefined,
+  postcode: p.postcode || undefined,
+  resolved: true,
+  provider: p.provider,
+});
+
+/** OpenStreetMap reverse geocoding through the TrustTrip API (Nominatim, Photon fallback). */
+const reverseGeocodeServer = async (latitude: number, longitude: number): Promise<ReverseGeocodeResult | null> => {
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16&addressdetails=1&accept-language=en`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'TrustTrip/1.0 (travel safety app)' } });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const a = data?.address || {};
-    const city = a.city || a.town || a.village || a.municipality || a.suburb || a.county;
-    const region = a.state;
-    const name = a.road || a.neighbourhood || a.suburb || city || 'Current Location';
-    const address = [a.road, a.neighbourhood || a.suburb, city, region, a.postcode].filter(Boolean).join(', ');
-    return { name, address: address || data?.display_name || '', locality: joinLocality(city, region) };
+    const res = await api.get('/location/reverse', { params: { lat: latitude, lon: longitude }, timeout: 15000 });
+    return res.data?.place ? fromServerPlace(res.data.place) : null;
   } catch {
     return null;
   }
 };
 
 /**
- * Reverse geocode coordinates to get a clean human-readable name, address and "City, State"
+ * Reverse geocode coordinates into city / area / state / country. Uses the phone's geocoder
+ * first (fast, on device) and the TrustTrip API (OpenStreetMap) when the phone has no answer.
+ * When nothing can describe the point, `resolved` is false and only coordinates are shown.
  */
-export const reverseGeocodeCoords = async (
-  latitude: number,
-  longitude: number
-): Promise<ReverseGeocodeResult> => {
+export const reverseGeocodeCoords = async (latitude: number, longitude: number): Promise<ReverseGeocodeResult> => {
   try {
     const results = await Location.reverseGeocodeAsync({ latitude, longitude });
-    if (results && results.length > 0) {
-      const place = results[0];
-      const parts: string[] = [];
-
-      const meaningfulName = isMeaningfulName(place.name) ? place.name : null;
-      if (meaningfulName && meaningfulName !== place.street) parts.push(meaningfulName);
-      if (place.street) parts.push(place.streetNumber ? `${place.streetNumber} ${place.street}` : place.street);
-      if (place.district || place.subregion) parts.push(place.district || place.subregion || '');
-      if (place.city) parts.push(place.city);
-      if (place.region) parts.push(place.region);
-      if (place.postalCode) parts.push(place.postalCode);
-
-      const city = place.city || place.subregion || place.district;
-      const locality = joinLocality(city, place.region);
-
-      // Device geocoder gave no usable city: prefer OpenStreetMap's answer
-      if (!place.city) {
-        const osm = await reverseGeocodeOsm(latitude, longitude);
-        if (osm?.locality) return osm;
-      }
-
-      const cleanParts = parts.filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
-      const name = meaningfulName || place.street || place.district || place.city || 'Current Location';
-      const address = cleanParts.length > 0 ? cleanParts.join(', ') : `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-
-      return { name, address, locality };
+    const place = results?.[0];
+    if (place && place.city && place.country) {
+      const meaningfulName = isMeaningfulName(place.name) && place.name !== place.street ? place.name : null;
+      const street = place.street ? (place.streetNumber ? `${place.streetNumber} ${place.street}` : place.street) : null;
+      const area = place.district || (place.subregion !== place.city ? place.subregion : null) || undefined;
+      return {
+        name: meaningfulName || street || area || place.city,
+        address: uniqueJoin([meaningfulName, street, area, place.city, place.region, place.postalCode, place.country]),
+        locality: joinLocality(place.city, place.region),
+        area: area || undefined,
+        city: place.city,
+        state: place.region || undefined,
+        country: place.country,
+        countryCode: place.isoCountryCode || undefined,
+        postcode: place.postalCode || undefined,
+        resolved: true,
+        provider: 'Device geocoder',
+      };
     }
   } catch (error) {
-    console.log('[LocationService] reverseGeocode non-critical notice:', error);
+    console.log('[LocationService] device reverse geocode unavailable:', error);
   }
 
-  const osm = await reverseGeocodeOsm(latitude, longitude);
-  if (osm) return osm;
-
-  // Fallback to match curated locations or coordinates string
-  const matched = POPULAR_TRAVEL_LOCATIONS.find(
-    (loc) => Math.abs(loc.latitude - latitude) < 0.05 && Math.abs(loc.longitude - longitude) < 0.05
-  );
-
-  if (matched) {
-    return {
-      name: matched.name,
-      address: `${matched.area}, ${matched.city}, ${matched.state}`,
-      locality: `${matched.city}, ${matched.state}`,
-    };
-  }
+  const server = await reverseGeocodeServer(latitude, longitude);
+  if (server) return server;
 
   return {
-    name: 'Selected Location',
-    address: `Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}`,
+    name: 'Unnamed location',
+    address: `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+    resolved: false,
   };
 };
 
@@ -359,95 +394,53 @@ export interface LocationSearchResult {
   id: string;
   name: string;
   address: string;
+  area?: string;
   city?: string;
   state?: string;
+  country?: string;
+  countryCode?: string;
+  postcode?: string;
   latitude: number;
   longitude: number;
-  isCurated?: boolean;
+  type?: string;
 }
 
 /**
- * Real geocoding search for city, area, landmark, or address
- * Never generates fake coordinates.
+ * Place search (city, area, landmark, street, address or postcode) through the TrustTrip API
+ * (Photon / Nominatim, OpenStreetMap data). Throws on network/API failure so the screen can
+ * tell "no matches" apart from "search unavailable".
  */
-export const searchLocations = async (query: string): Promise<LocationSearchResult[]> => {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) {
-    // Return curated popular list
-    return POPULAR_TRAVEL_LOCATIONS.map((loc) => ({
-      id: loc.id,
-      name: loc.name,
-      address: `${loc.area}, ${loc.city}, ${loc.state}`,
-      city: loc.city,
-      state: loc.state,
-      latitude: loc.latitude,
-      longitude: loc.longitude,
-      isCurated: true,
-    }));
+export const searchLocations = async (
+  query: string,
+  bias?: { latitude: number; longitude: number } | null,
+  signal?: AbortSignal
+): Promise<LocationSearchResult[]> => {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const params: Record<string, string | number> = { q, limit: 8 };
+  if (bias) {
+    params.lat = bias.latitude.toFixed(1); // ~10 km is enough to rank nearby results first
+    params.lon = bias.longitude.toFixed(1);
   }
-
-  const results: LocationSearchResult[] = [];
-
-  // 1. Check curated directory for instant matches
-  const curatedMatches = POPULAR_TRAVEL_LOCATIONS.filter(
-    (loc) =>
-      loc.name.toLowerCase().includes(trimmed) ||
-      loc.area.toLowerCase().includes(trimmed) ||
-      loc.city.toLowerCase().includes(trimmed) ||
-      loc.state.toLowerCase().includes(trimmed)
-  );
-
-  for (const match of curatedMatches) {
-    results.push({
-      id: match.id,
-      name: match.name,
-      address: `${match.area}, ${match.city}, ${match.state}`,
-      city: match.city,
-      state: match.state,
-      latitude: match.latitude,
-      longitude: match.longitude,
-      isCurated: true,
-    });
-  }
-
-  // 2. Perform live geocoding using expo-location for arbitrary addresses or landmarks
-  try {
-    const geocoded = await Location.geocodeAsync(query);
-    if (geocoded && geocoded.length > 0) {
-      for (let i = 0; i < Math.min(geocoded.length, 5); i++) {
-        const item = geocoded[i];
-        if (
-          typeof item.latitude === 'number' &&
-          typeof item.longitude === 'number' &&
-          item.latitude >= -90 &&
-          item.latitude <= 90 &&
-          item.longitude >= -180 &&
-          item.longitude <= 180
-        ) {
-          // Check if already matched
-          const exists = results.some(
-            (r) => Math.abs(r.latitude - item.latitude) < 0.005 && Math.abs(r.longitude - item.longitude) < 0.005
-          );
-
-          if (!exists) {
-            const rev = await reverseGeocodeCoords(item.latitude, item.longitude);
-            results.push({
-              id: `geo_${item.latitude.toFixed(4)}_${item.longitude.toFixed(4)}_${i}`,
-              name: rev.name || query,
-              address: rev.address || `${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`,
-              latitude: item.latitude,
-              longitude: item.longitude,
-              isCurated: false,
-            });
-          }
-        }
-      }
-    }
-  } catch (geoError) {
-    console.log('[LocationService] Geocode search notice (non-fatal):', geoError);
-  }
-
-  return results;
+  const res = await api.get('/location/search', { params, timeout: 15000, signal });
+  const list: any[] = Array.isArray(res.data?.results) ? res.data.results : [];
+  return list.map((p) => {
+    const place = fromServerPlace(p);
+    return {
+      id: String(p.id),
+      name: place.name,
+      address: place.address,
+      area: place.area,
+      city: place.city,
+      state: place.state,
+      country: place.country,
+      countryCode: place.countryCode,
+      postcode: place.postcode,
+      latitude: Number(p.latitude),
+      longitude: Number(p.longitude),
+      type: p.type || undefined,
+    };
+  });
 };
 
 /**
@@ -562,6 +555,7 @@ export default {
   getLocationPermissionState,
   requestLocationPermission,
   getCurrentLocation,
+  detectCurrentPosition,
   getLastKnownLocation,
   watchLocation,
   reverseGeocodeCoords,

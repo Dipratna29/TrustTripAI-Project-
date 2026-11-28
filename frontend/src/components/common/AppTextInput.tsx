@@ -23,7 +23,7 @@ export interface AppTextInputProps extends TextInputProps {
   inputStyle?: StyleProp<TextStyle>;
 }
 
-export default function AppTextInput({
+const AppTextInput = React.forwardRef<TextInput, AppTextInputProps>(function AppTextInput({
   label,
   error,
   helper,
@@ -32,8 +32,10 @@ export default function AppTextInput({
   containerStyle,
   inputStyle,
   secureTextEntry,
+  onFocus,
+  onBlur,
   ...props
-}: AppTextInputProps) {
+}, ref) {
   const [isFocused, setIsFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
 
@@ -61,11 +63,19 @@ export default function AppTextInput({
         )}
 
         <TextInput
+          ref={ref}
           placeholderTextColor={colors.textMuted}
-          secureTextEntry={showSecure}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          secureTextEntry={showSecure || (!isPassword && secureTextEntry)}
+          onFocus={(e) => {
+            setIsFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setIsFocused(false);
+            onBlur?.(e);
+          }}
           style={[styles.input, inputStyle]}
+          accessibilityLabel={props.accessibilityLabel ?? label}
           {...props}
         />
 
@@ -95,7 +105,9 @@ export default function AppTextInput({
       ) : null}
     </View>
   );
-}
+});
+
+export default AppTextInput;
 
 const styles = StyleSheet.create({
   wrapper: {

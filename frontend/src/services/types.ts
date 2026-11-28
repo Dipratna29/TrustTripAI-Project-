@@ -80,6 +80,14 @@ export interface ActiveLocation {
   address?: string;
   /** "City, State" for display, e.g. "Ichalkaranji, Maharashtra" */
   locality?: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  countryCode?: string;
+  postcode?: string;
+  /** false when no geocoder could name the point (coordinates only) */
+  resolved?: boolean;
   source: LocationSource;
   accuracy?: number | null;
   timestamp?: number;

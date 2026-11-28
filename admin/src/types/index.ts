@@ -31,6 +31,7 @@ export interface UserProfile {
   status?: AccountStatus;
   last_login_at?: string;
   is_deleted?: boolean;
+  profile_photo_url?: string | null;
 }
 
 export interface InventoryItem {
@@ -144,6 +145,7 @@ export interface Guide {
   languages?: string;
   status?: string;
   rating?: number;
+  photo_url?: string | null;
 }
 
 export interface PriceItem {

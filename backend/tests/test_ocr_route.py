@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app import app
 from config import Config
 from routes import ocr_routes
-from services.auth_tokens import issue_token
+from tests.auth_helpers import issue_token
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 PNG_B64 = base64.b64encode(PNG).decode()

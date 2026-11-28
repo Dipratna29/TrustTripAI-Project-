@@ -20,6 +20,8 @@ import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Skeleton } from '../../components/common/Skeleton';
 import { formatDate, formatDateTime, formatCurrency } from '../../utils/formatters';
+import { UserSecurityPanel } from './UserSecurityPanel';
+import { Avatar } from '../../components/common/Avatar';
 
 export const UserDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -94,9 +96,13 @@ export const UserDetailPage: React.FC = () => {
       {/* User Header Profile Card */}
       <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white font-extrabold text-2xl flex items-center justify-center shadow-md shrink-0">
-            {(profile.name || profile.username || 'U')[0].toUpperCase()}
-          </div>
+          {profile.profile_photo_url ? (
+            <a href={profile.profile_photo_url} target="_blank" rel="noreferrer" title="Open full-size photo">
+              <Avatar src={profile.profile_photo_url} name={profile.name || profile.username} size="lg" square className="shadow-md" />
+            </a>
+          ) : (
+            <Avatar name={profile.name || profile.username} size="lg" square className="shadow-md" />
+          )}
           <div>
             <div className="flex items-center gap-2.5">
               <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">
@@ -323,6 +329,7 @@ export const UserDetailPage: React.FC = () => {
           </div>
         )}
       </div>
+      {id && <UserSecurityPanel userId={id} />}
     </div>
   );
 };

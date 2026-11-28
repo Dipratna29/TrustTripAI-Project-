@@ -5,7 +5,8 @@ Providers (SMS_MODE env):
   * "twilio"   - real delivery via the Twilio REST API (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN,
                  TWILIO_PHONE_NUMBER or TWILIO_MESSAGING_SERVICE_SID).
   * "simulate" - development only: nothing is sent, the result says status="simulated",
-                 and the message body is never logged. Refused when ENVIRONMENT=production.
+                 and the message body is not logged unless SMS_DEV_LOG_CODES=true and
+                 ENVIRONMENT=development (local testing). Refused when ENVIRONMENT=production.
   * "auto"     - (default) Twilio when configured, otherwise status="not_configured".
 
 A result is only `sent=True` when the provider accepted the message. Simulation is never
@@ -116,6 +117,10 @@ def send_sms(to_phone: str, message: str, purpose: str = "general") -> SmsResult
             _alert_failure(result, purpose)
             return result
         logger.info("[SMS SIMULATED] %s message to %s (not delivered)", purpose, mask_phone(to))
+        if c["env"] == "development" and os.environ.get("SMS_DEV_LOG_CODES", "").strip().lower() == "true":
+            # Explicit local-testing opt-in: lets a developer read the code without Twilio.
+            # Never active in staging/production (ENVIRONMENT must be exactly "development").
+            logger.warning("[SMS SIMULATED - DEVELOPMENT ONLY] to %s: %s", mask_phone(to), message)
         return SmsResult(False, "simulated")
 
     if not twilio_configured():

@@ -59,6 +59,18 @@ def has_permission(role: str, required_permission: str) -> bool:
 # 1. AUTHENTICATION & RBAC DECORATORS
 # ============================================================================
 
+class AuthServiceUnavailable(Exception):
+    """Supabase could not be reached to check an admin token (timeout / network). Not an invalid token."""
+
+
+def _is_transient(exc: Exception) -> bool:
+    name = type(exc).__name__
+    text = str(exc).lower()
+    return (name in ("ReadTimeout", "ConnectTimeout", "TimeoutException", "ConnectError", "RemoteProtocolError", "ReadError",
+                     "WriteError", "PoolTimeout", "AuthRetryableError")
+            or "timed out" in text or "timeout" in text or "connection" in text and "refused" not in text)
+
+
 def validate_admin_token(token: str) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
     """
     Validates a Supabase Auth Bearer JWT token and retrieves the associated
@@ -80,16 +92,26 @@ def validate_admin_token(token: str) -> Tuple[Optional[Dict[str, Any]], Optional
 
     try:
         # 1. Validate token with Supabase Auth
-        try:
-            auth_response = supabase.auth.get_user(token)
-            if auth_response and auth_response.user:
-                auth_user = auth_response.user
-                user_uuid = auth_user.id
-                user_email = auth_user.email
-        except Exception as auth_err:
-            # Never fall back to decoding the JWT without verifying its signature
-            logger.warning("Supabase auth.get_user rejected admin token: %s", auth_err)
-            return None, None
+        auth_response = None
+        for attempt in range(2):
+            try:
+                auth_response = supabase.auth.get_user(token)
+                break
+            except Exception as auth_err:
+                if _is_transient(auth_err):
+                    # Supabase slow/unreachable: retry once, then report "unavailable" (503), never "signed out" (401)
+                    if attempt == 0:
+                        logger.info("Supabase auth check timed out; retrying once")
+                        continue
+                    logger.warning("Supabase auth check unavailable: %s", auth_err)
+                    raise AuthServiceUnavailable(str(auth_err))
+                # Never fall back to decoding the JWT without verifying its signature
+                logger.warning("Supabase auth.get_user rejected admin token: %s", auth_err)
+                return None, None
+        if auth_response and auth_response.user:
+            auth_user = auth_response.user
+            user_uuid = auth_user.id
+            user_email = auth_user.email
 
         if not user_email:
             return None, None
@@ -119,6 +141,9 @@ def validate_admin_token(token: str) -> Tuple[Optional[Dict[str, Any]], Optional
                     "email": user_email
                 }
         except Exception as db_err:
+            if _is_transient(db_err):
+                logger.warning("admin_users lookup unavailable: %s", db_err)
+                raise AuthServiceUnavailable(str(db_err))
             logger.error("admin_users lookup failed: %s", db_err)
             return None, None
 
@@ -127,6 +152,8 @@ def validate_admin_token(token: str) -> Tuple[Optional[Dict[str, Any]], Optional
         logger.warning("Rejected admin access for non-admin account %s", user_email)
         return None, None
 
+    except AuthServiceUnavailable:
+        raise
     except Exception as exc:
         logger.error("Error validating Supabase Auth token: %s", exc)
         return None, None
@@ -143,7 +170,12 @@ def admin_required(permission: Optional[str] = None, roles: Optional[List[str]] 
             if not auth_header:
                 return jsonify({"success": False, "message": "Missing Authorization header"}), 401
 
-            admin_user, auth_user = validate_admin_token(auth_header)
+            try:
+                admin_user, auth_user = validate_admin_token(auth_header)
+            except AuthServiceUnavailable:
+                # Temporary: the admin panel keeps the session and can retry
+                return jsonify({"success": False, "error": "auth_unavailable",
+                                "message": "Couldn't verify your session right now. Please try again in a moment."}), 503
             if not admin_user:
                 return jsonify({"success": False, "message": "Unauthorized: Invalid or expired session"}), 401
 
@@ -382,8 +414,10 @@ def list_users(
         data = res.data or []
         total_count = len(data)
 
-    # Normalize fields
+    # Normalize fields; never send password hashes or storage internals to the admin browser
     for u in data:
+        u.pop("password", None)
+        u.pop("profile_photo_path", None)
         if not u.get("status"):
             u["status"] = "ACTIVE"
 
@@ -412,6 +446,7 @@ def get_user_detail(user_id: int) -> Optional[Dict[str, Any]]:
 
     # Remove password hash for security
     user.pop("password", None)
+    user.pop("profile_photo_path", None)
 
     # User devices
     devices = []
@@ -499,6 +534,14 @@ def update_user_status(user_id: int, status: str, reason: str, admin_user: Dict[
     except Exception as exc:
         logger.error("Supabase users update status error: %s", exc)
         raise RuntimeError(f"Could not update status for user #{user_id}: {exc}")
+
+    if status != "ACTIVE":
+        # A suspended/deactivated traveler must lose access on every device immediately
+        try:
+            from services.session_service import revoke_all_sessions
+            revoke_all_sessions(int(user_id), f"status_{status.lower()}"[:40], supabase=supabase)
+        except Exception as exc:
+            logger.error("Could not revoke sessions for user #%s: %s", user_id, exc)
 
     log_audit(
         admin_user=admin_user,
@@ -700,7 +743,18 @@ def update_inventory_item(item_id: int, data: Dict[str, Any], admin_user: Dict[s
     # Remove None values
     payload = {k: v for k, v in payload.items() if v is not None}
 
+    # A hand-typed image URL replaces an uploaded image: forget (and delete) the uploaded file
+    stale_path = None
+    if "image_url" in payload:
+        current = (supabase.table("inventory_items").select("*").eq("id", item_id).limit(1).execute().data or [{}])[0]
+        if current.get("image_path") and (payload["image_url"] or None) != current.get("image_url"):
+            stale_path = current["image_path"]
+            payload["image_path"] = None
+
     res = supabase.table("inventory_items").update(payload).eq("id", item_id).execute()
+    if stale_path and res.data:
+        from services.media_service import delete_image
+        delete_image(stale_path, supabase)
     if not res.data:
         raise ValueError("Item not found or update failed")
 

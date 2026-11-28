@@ -1,390 +1,303 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  RefreshControl,
-} from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useNavigation } from "@react-navigation/native";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import api from "../config/api";
 import CosmicBackground from "../components/common/CosmicBackground";
-import AppIcon from "../components/common/AppIcon";
 import CustomBottomNav from "../components/common/CustomBottomNav";
-import { colors, typography, radius, spacing } from "../theme";
+import AppIcon from "../components/common/AppIcon";
+import { FormBanner } from "../components/auth/AuthUI";
+import { getFriendlyErrorMessage } from "../utils/apiError";
+import { colors } from "../theme";
 
-type Complaint = { id: number; category: string; status?: string; created_at: string };
-type GuideShort = { g_id: number; name: string; rating: number; status: string };
-type Order = { id: number; name: string; total_price: number; status: string };
+type Counts = Record<string, number>;
+type Summary = {
+  orders: { counts: Counts; recent: any[] };
+  complaints: { counts: Counts; recent: any[] };
+  bookings: { counts: Counts; recent: any[] };
+  activity: { items: any[]; total: number; offset: number; has_more: boolean };
+  generated_at: string;
+};
+
+const PAGE = 10;
+const TONE: Record<string, string> = {
+  pending: "#F59E0B", open: "#F59E0B", confirmed: "#3B82F6", in_progress: "#3B82F6", upcoming: "#3B82F6",
+  completed: "#10B981", resolved: "#10B981", cancelled: "#94A3B8", rejected: "#FF4D5E",
+};
+const LABEL: Record<string, string> = {
+  pending: "Pending", open: "Open", confirmed: "Confirmed", in_progress: "In progress", upcoming: "Upcoming",
+  completed: "Completed", resolved: "Resolved", cancelled: "Cancelled", rejected: "Rejected / closed",
+};
+const ACTIVITY_ICON: Record<string, string> = { order: "bag-check", complaint: "document-text", booking: "calendar" };
+
+const fmtDate = (iso?: string | null) => {
+  if (!iso) return "—";
+  const d = new Date(iso.length <= 10 ? `${iso}T00:00:00` : iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+};
+const fmtWhen = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+};
 
 export default function DashboardScreen() {
-  const [complaints, setComplaints] = useState<Complaint[]>([]);
-  const [bookedGuides, setBookedGuides] = useState<GuideShort[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(false);
   const navigation = useNavigation<any>();
+  const [data, setData] = useState<Summary | null>(null);
+  const [activity, setActivity] = useState<any[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadAll();
-  }, []);
-
-  const loadAll = async () => {
-    setLoading(true);
+  const load = useCallback(async (mode: "initial" | "refresh" = "initial") => {
+    if (mode === "refresh") setRefreshing(true);
     try {
-      const userRaw = await AsyncStorage.getItem("user");
-      if (!userRaw) {
-        setLoading(false);
-        return;
-      }
-      const user = JSON.parse(userRaw);
-      const username = user.username;
-      const user_id = user.id;
-
-      const [complaintsRes, guidesRes, ordersRes] = await Promise.all([
-        api.get(`/user-complaints/${username}`).catch(() => ({ data: [] })),
-        api.get(`/guides`, { params: { username } }).catch(() => ({ data: [] })),
-        api.get(`/user-orders/${user_id}`).catch(() => ({ data: [] })),
-      ]);
-
-      setComplaints(Array.isArray(complaintsRes.data) ? complaintsRes.data : []);
-
-      const allGuides = Array.isArray(guidesRes.data) ? guidesRes.data : [];
-      const booked = allGuides
-        .filter((g: any) => g.booked_by_user)
-        .map((g: any) => ({
-          g_id: g.g_id,
-          name: g.name,
-          rating: Number(g.rating || 0),
-          status: g.status || "CONFIRMED",
-        }));
-      setBookedGuides(booked);
-
-      setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
-    } catch {
-      // Graceful fallback
+      const res = await api.get("/dashboard/summary", { params: { activity_limit: PAGE }, timeout: 25000 });
+      setData(res.data);
+      setActivity(res.data.activity.items);
+      setHasMore(res.data.activity.has_more);
+      setError(null);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Couldn't load your activity. Pull down to try again."));
     } finally {
       setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await api.get("/dashboard/summary", { params: { activity_limit: PAGE, activity_offset: activity.length }, timeout: 25000 });
+      setActivity((a) => [...a, ...res.data.activity.items]);
+      setHasMore(res.data.activity.has_more);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Couldn't load more activity."));
+    } finally {
+      setLoadingMore(false);
     }
   };
 
-  const hasActivity = complaints.length > 0 || orders.length > 0 || bookedGuides.length > 0;
-
   return (
-    <CosmicBackground variant="dark">
-      {/* HEADER */}
+    <CosmicBackground variant="light">
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>Activity & Explorer</Text>
-          <Text style={styles.headerSubtitle}>Your travel records</Text>
+          <Text style={styles.title} accessibilityRole="header">My Activity</Text>
+          <Text style={styles.subtitle}>Your orders, complaints and guide bookings</Text>
         </View>
-        <TouchableOpacity
-          onPress={loadAll}
-          style={styles.headerRefreshBtn}
-          activeOpacity={0.8}
-        >
-          <AppIcon name="refresh-outline" size={18} color={colors.primary} />
+        <TouchableOpacity style={styles.iconBtn} onPress={() => load("refresh")} disabled={refreshing} accessibilityLabel="Refresh">
+          {refreshing ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={18} color={colors.primary} />}
         </TouchableOpacity>
       </View>
 
       <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load("refresh")} colors={[colors.primary]} />}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={loadAll}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
       >
-        {/* TOP 3 SUMMARY TILES */}
-        <View style={styles.overviewGrid}>
-          {/* Reports */}
-          <TouchableOpacity
-            style={styles.summaryCard}
-            onPress={() => navigation.navigate("MyComplaints")}
-            activeOpacity={0.8}
-          >
-            <AppIcon name="document-text-outline" size={18} color={colors.textSecondary} />
-            <Text style={styles.summaryLabel}>Reports</Text>
-            <Text style={styles.summaryValue}>{complaints.length}</Text>
-          </TouchableOpacity>
+        <View style={styles.inner}>
+          <FormBanner type="error" message={error} />
 
-          {/* Orders */}
-          <TouchableOpacity
-            style={styles.summaryCard}
-            onPress={() => navigation.navigate("MyOrders")}
-            activeOpacity={0.8}
-          >
-            <AppIcon name="cube-outline" size={18} color={colors.textSecondary} />
-            <Text style={styles.summaryLabel}>Orders</Text>
-            <Text style={styles.summaryValue}>{orders.length}</Text>
-          </TouchableOpacity>
-
-          {/* Guides */}
-          <TouchableOpacity
-            style={styles.summaryCard}
-            onPress={() => navigation.navigate("Guide")}
-            activeOpacity={0.8}
-          >
-            <AppIcon name="compass-outline" size={18} color={colors.textSecondary} />
-            <Text style={styles.summaryLabel}>Guides</Text>
-            <Text style={styles.summaryValue}>{bookedGuides.length}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* RECENT ACTIVITY SECTION */}
-        <Text style={styles.sectionTitle}>Recent Activity</Text>
-
-        {!hasActivity ? (
-          /* EMPTY STATE CARD (EXACT MOCKUP MATCH) */
-          <View style={styles.emptyCard}>
-            <View style={styles.emptyIconCircle}>
-              <AppIcon name="document-text-outline" size={32} color="#94A3B8" />
+          {loading && !data ? (
+            <View>
+              {[0, 1, 2].map((i) => (
+                <View key={i} style={[styles.card, { height: 140 }]}>
+                  <View style={styles.skel} />
+                  <View style={[styles.skel, { width: "50%" }]} />
+                </View>
+              ))}
             </View>
-            <Text style={styles.emptyTitle}>No recent activity</Text>
-            <Text style={styles.emptySub}>Your travel activities will appear here.</Text>
-            <TouchableOpacity
-              style={styles.exploreBtn}
-              onPress={() => navigation.navigate("Home")}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.exploreBtnText}>Explore Services</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          /* ACTIVE LIST OF RECORDS */
-          <View style={styles.activityListCard}>
-            {complaints.slice(0, 3).map((item) => (
-              <TouchableOpacity
-                key={`c-${item.id}`}
-                style={styles.activityItem}
-                onPress={() => navigation.navigate("MyComplaints")}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.itemIconCircle, { backgroundColor: "rgba(0, 194, 146, 0.12)" }]}>
-                  <AppIcon name="document-text" size={18} color={colors.primary} />
-                </View>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.itemTitle}>{item.category || "Safety Report"}</Text>
-                  <Text style={styles.itemSub}>Report #{item.id}</Text>
-                </View>
-                <View style={[styles.itemBadge, { backgroundColor: "rgba(0, 194, 146, 0.15)" }]}>
-                  <Text style={[styles.itemBadgeText, { color: colors.primary }]}>
-                    {item.status || "Pending"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+          ) : data ? (
+            <>
+              <View style={styles.tiles}>
+                <Tile label="Orders" value={data.orders.counts.total} icon="bag-check" onPress={() => navigation.navigate("MyOrders")} />
+                <Tile label="Complaints" value={data.complaints.counts.total} icon="document-text" onPress={() => navigation.navigate("MyComplaints")} />
+                <Tile label="Bookings" value={data.bookings.counts.total} icon="calendar" onPress={() => navigation.navigate("Guide")} />
+              </View>
 
-            {orders.slice(0, 3).map((item) => (
-              <TouchableOpacity
-                key={`o-${item.id}`}
-                style={styles.activityItem}
-                onPress={() => navigation.navigate("MyOrders")}
-                activeOpacity={0.7}
+              <Section
+                title="Orders"
+                counts={data.orders.counts}
+                buckets={["pending", "confirmed", "completed", "cancelled"]}
+                emptyText="You haven't ordered any safety gear yet."
+                emptyCta={{ label: "Browse safety gear", onPress: () => navigation.navigate("Equipment") }}
+                viewAll={() => navigation.navigate("MyOrders")}
               >
-                <View style={[styles.itemIconCircle, { backgroundColor: "rgba(245, 158, 11, 0.12)" }]}>
-                  <AppIcon name="cube" size={18} color={colors.warning} />
-                </View>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.itemTitle}>{item.name}</Text>
-                  <Text style={styles.itemSub}>Order #{item.id} • ₹{item.total_price}</Text>
-                </View>
-                <View style={[styles.itemBadge, { backgroundColor: "rgba(245, 158, 11, 0.15)" }]}>
-                  <Text style={[styles.itemBadgeText, { color: colors.warning }]}>
-                    {item.status || "Paid"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+                {data.orders.recent.map((o) => (
+                  <Item key={o.id} title={o.item_name} meta={`${o.reference} · ${fmtDate(o.created_at)} · qty ${o.quantity}${o.total_price != null ? ` · ₹${o.total_price}` : ""}`}
+                    status={o.status} bucket={o.bucket} onPress={() => navigation.navigate("MyOrders")} />
+                ))}
+              </Section>
 
-            <TouchableOpacity
-              style={styles.exploreBtnInner}
-              onPress={() => navigation.navigate("Home")}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.exploreBtnText}>Explore Services</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+              <Section
+                title="Complaints"
+                counts={data.complaints.counts}
+                buckets={["open", "in_progress", "resolved", "rejected"]}
+                emptyText="No complaints filed. If something goes wrong, report it here."
+                emptyCta={{ label: "Report an issue", onPress: () => navigation.navigate("Complaint") }}
+                viewAll={() => navigation.navigate("MyComplaints")}
+              >
+                {data.complaints.recent.map((c) => (
+                  <Item key={c.id} title={c.category} meta={`${c.reference} · filed ${fmtDate(c.created_at)}${c.updated_at && c.updated_at !== c.created_at ? ` · updated ${fmtDate(c.updated_at)}` : ""}${c.has_response ? " · response received" : ""}`}
+                    status={String(c.status).replace(/_/g, " ")} bucket={c.bucket} onPress={() => navigation.navigate("MyComplaints")} />
+                ))}
+              </Section>
+
+              <Section
+                title="Guide bookings"
+                counts={data.bookings.counts}
+                buckets={["upcoming", "pending", "completed", "cancelled"]}
+                emptyText="No guide bookings yet."
+                emptyCta={{ label: "Find a local guide", onPress: () => navigation.navigate("Guide") }}
+                viewAll={() => navigation.navigate("Guide")}
+              >
+                {data.bookings.recent.map((b) => (
+                  <Item key={b.id} title={b.guide_name} meta={`${b.reference} · ${b.booking_date ? `for ${fmtDate(b.booking_date)}` : "date not set"} · booked ${fmtDate(b.created_at)}`}
+                    status={b.bucket === "upcoming" ? "Upcoming" : b.status} bucket={b.bucket} onPress={() => navigation.navigate("Guide")} />
+                ))}
+              </Section>
+
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Recent activity</Text>
+                {activity.length === 0 ? (
+                  <Text style={styles.muted}>Your orders, complaints and bookings will appear here.</Text>
+                ) : (
+                  activity.map((a, i) => (
+                    <View key={`${a.type}-${a.ref_id}-${a.at}-${i}`} style={styles.timelineRow}>
+                      <View style={styles.timelineRail}>
+                        <View style={styles.timelineDot}><AppIcon name={ACTIVITY_ICON[a.type] || "time"} size={12} color="#FFFFFF" /></View>
+                        {i < activity.length - 1 ? <View style={styles.timelineLine} /> : null}
+                      </View>
+                      <View style={{ flex: 1, paddingBottom: 14 }}>
+                        <Text style={styles.itemTitle} numberOfLines={2}>{a.title}</Text>
+                        <Text style={styles.itemMeta}>{a.detail}</Text>
+                        <Text style={styles.itemWhen}>{fmtWhen(a.at)}</Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+                {hasMore ? (
+                  <TouchableOpacity onPress={loadMore} style={styles.moreBtn} disabled={loadingMore} accessibilityRole="button">
+                    {loadingMore ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.link}>Show more</Text>}
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              <Text style={styles.footnote}>Updated {fmtWhen(data.generated_at)}</Text>
+            </>
+          ) : null}
+        </View>
       </ScrollView>
-
-      {/* BOTTOM NAV */}
       <CustomBottomNav activeTab="Activity" navigation={navigation} />
     </CosmicBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  headerRefreshBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0, 194, 146, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(0, 194, 146, 0.25)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 100,
-  },
-  overviewGrid: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 24,
-  },
-  summaryCard: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    alignItems: "center",
-  },
-  summaryLabel: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 6,
-    fontWeight: "500",
-  },
-  summaryValue: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.textPrimary,
-    marginTop: 2,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.textPrimary,
-    marginBottom: 12,
-  },
-  emptyCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    paddingVertical: 36,
-    paddingHorizontal: 20,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  emptyIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "#F1F5F9",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 6,
-  },
-  emptySub: {
-    fontSize: 13,
-    color: "#64748B",
-    textAlign: "center",
-    marginBottom: 22,
-  },
-  exploreBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 28,
-    width: "100%",
-    alignItems: "center",
-  },
-  exploreBtnInner: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 28,
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 8,
-    alignItems: "center",
-  },
-  exploreBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.white,
-  },
-  activityListCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    paddingVertical: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  activityItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#E2E8F0",
-  },
-  itemIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  itemTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#0F172A",
-  },
-  itemSub: {
-    fontSize: 12,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  itemBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  itemBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
+function Tile({ label, value, icon, onPress }: { label: string; value: number; icon: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={styles.tile} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>
+      <AppIcon name={icon} size={18} color={colors.primary} />
+      <Text style={styles.tileValue}>{value}</Text>
+      <Text style={styles.tileLabel}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
 
+function Section({ title, counts, buckets, emptyText, emptyCta, viewAll, children }: {
+  title: string; counts: Counts; buckets: string[]; emptyText: string;
+  emptyCta: { label: string; onPress: () => void }; viewAll: () => void; children: React.ReactNode;
+}) {
+  const total = counts.total || 0;
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <Text style={styles.cardTitle}>{title}</Text>
+        {total > 0 ? <TouchableOpacity onPress={viewAll}><Text style={styles.link}>View all</Text></TouchableOpacity> : null}
+      </View>
+      {total === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.muted}>{emptyText}</Text>
+          <TouchableOpacity onPress={emptyCta.onPress} accessibilityRole="button"><Text style={styles.link}>{emptyCta.label}</Text></TouchableOpacity>
+        </View>
+      ) : (
+        <>
+          {/* Status distribution (only drawn when there is data) */}
+          <View style={styles.bar} accessibilityLabel={buckets.map((b) => `${LABEL[b]} ${counts[b] || 0}`).join(", ")}>
+            {buckets.filter((b) => counts[b]).map((b) => (
+              <View key={b} style={{ flex: counts[b], backgroundColor: TONE[b] }} />
+            ))}
+          </View>
+          <View style={styles.legend}>
+            {buckets.map((b) => (
+              <View key={b} style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: TONE[b] }]} />
+                <Text style={styles.legendText}>{LABEL[b]} <Text style={styles.legendCount}>{counts[b] || 0}</Text></Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.recentLabel}>Recent</Text>
+          {children}
+        </>
+      )}
+    </View>
+  );
+}
+
+function Item({ title, meta, status, bucket, onPress }: { title: string; meta: string; status: string; bucket: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={styles.item} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${status}`}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.itemTitle} numberOfLines={1}>{title}</Text>
+        <Text style={styles.itemMeta} numberOfLines={2}>{meta}</Text>
+      </View>
+      <View style={[styles.pill, { backgroundColor: `${TONE[bucket] || "#94A3B8"}22` }]}>
+        <Text style={[styles.pillText, { color: TONE[bucket] || "#64748B" }]} numberOfLines={1}>{status}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
+  title: { fontSize: 24, fontWeight: "800", color: colors.textPrimary },
+  subtitle: { fontSize: 13, color: colors.textSecondary },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  scroll: { paddingHorizontal: 20, paddingBottom: 120 },
+  inner: { width: "100%", maxWidth: 640, alignSelf: "center" },
+  tiles: { flexDirection: "row", gap: 10, marginVertical: 12 },
+  tile: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, alignItems: "center" },
+  tileValue: { fontSize: 24, fontWeight: "800", color: colors.textPrimary, marginTop: 4 },
+  tileLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: "600" },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  cardHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
+  cardTitle: { fontSize: 16, fontWeight: "800", color: colors.textPrimary, marginBottom: 4 },
+  link: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  muted: { fontSize: 13, color: colors.textSecondary },
+  empty: { gap: 8 },
+  bar: { flexDirection: "row", height: 10, borderRadius: 5, overflow: "hidden", backgroundColor: "#EEF2F6" },
+  legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 10 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { fontSize: 12, color: colors.textSecondary },
+  legendCount: { fontWeight: "800", color: colors.textPrimary },
+  recentLabel: { fontSize: 11, fontWeight: "700", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.5, marginTop: 14, marginBottom: 2 },
+  item: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  itemTitle: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
+  itemMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  itemWhen: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  pill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, maxWidth: 120 },
+  pillText: { fontSize: 11, fontWeight: "800" },
+  timelineRow: { flexDirection: "row", gap: 12 },
+  timelineRail: { alignItems: "center", width: 22 },
+  timelineDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  timelineLine: { flex: 1, width: 2, backgroundColor: "#E2E8F0", marginTop: 2 },
+  moreBtn: { alignItems: "center", paddingVertical: 8 },
+  skel: { height: 14, width: "70%", borderRadius: 7, backgroundColor: "#EEF2F6", marginBottom: 10 },
+  footnote: { fontSize: 11, color: colors.textMuted, textAlign: "center", marginTop: 4 },
 });

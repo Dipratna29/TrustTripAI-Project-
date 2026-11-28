@@ -1,497 +1,257 @@
+/**
+ * Safety Map: full-screen satellite map around the traveler.
+ *   Green  - safe spots: police stations and hospitals (TrustTrip-verified + OpenStreetMap)
+ *   Yellow - caution: areas with 2-3 SOS alerts / safety complaints in the last 90 days,
+ *            or moderately crowded monitored places
+ *   Red    - danger: areas with 4+ reports, or crowded monitored places
+ * Every zone comes from recorded data (see backend/services/safety_zones_service.py);
+ * tap a spot to see what it is based on.
+ */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
-  Linking,
-  Platform,
-  useWindowDimensions,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import api from "../../config/api";
 import CosmicBackground from "../../components/common/CosmicBackground";
 import AppIcon from "../../components/common/AppIcon";
 import LeafletMap, { LeafletMapHandle, MapMarker } from "../../components/map/LeafletMap";
 import { useLocationContext } from "../../context/LocationContext";
+import { Facility, fetchFacilities, fetchNearbySafetyPoints, mergeSafetyPoints } from "../../services/placesService";
 import { colors } from "../../theme";
-import type { CrowdLocationApiResponse, CrowdStatus } from "./types";
 
-type Filter = "ALL" | "SAFE" | "MODERATE" | "CROWDED";
+type Level = "safe" | "caution" | "danger";
+type Filter = "all" | Level;
+type Zone = {
+  id: string;
+  kind: "reports" | "crowd";
+  level: Level;
+  latitude: number;
+  longitude: number;
+  radius_m: number;
+  reports: number | null;
+  title: string;
+  reason: string;
+  last_report_date?: string | null;
+};
 
+const GREEN = "#16A34A";
+const YELLOW = "#EAB308";
+const RED = "#DC2626";
+const COLOR: Record<Level, string> = { safe: GREEN, caution: YELLOW, danger: RED };
 const FILTERS: { key: Filter; label: string }[] = [
-  { key: "ALL", label: "All" },
-  { key: "SAFE", label: "Safe" },
-  { key: "MODERATE", label: "Moderate" },
-  { key: "CROWDED", label: "Crowded" },
+  { key: "all", label: "All" },
+  { key: "safe", label: "Safe" },
+  { key: "caution", label: "Caution" },
+  { key: "danger", label: "Danger" },
 ];
-
-const DEFAULT_CENTER = { latitude: 28.6139, longitude: 77.209 }; // New Delhi
-
-const statusColor = (status?: CrowdStatus) => {
-  switch (status) {
-    case "OVERCROWDED":
-    case "HIGH":
-      return colors.danger;
-    case "MODERATE":
-      return colors.warning;
-    default:
-      return colors.success;
-  }
-};
-
-const statusFilter = (status?: CrowdStatus): Filter =>
-  status === "OVERCROWDED" || status === "HIGH" ? "CROWDED" : status === "MODERATE" ? "MODERATE" : "SAFE";
-
-const distanceKm = (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) => {
-  const R = 6371;
-  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
-  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((a.latitude * Math.PI) / 180) * Math.cos((b.latitude * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-};
-
-const formatDistance = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+const fmtKm = (km?: number | null) => (km == null ? "" : km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
 
 export default function MapViewScreen() {
   const navigation = useNavigation<any>();
-  const { height } = useWindowDimensions();
-  const { activeLocation, gpsCoordinates } = useLocationContext();
+  const { activeLocation } = useLocationContext();
   const mapRef = useRef<LeafletMapHandle>(null);
-
-  const [locations, setLocations] = useState<CrowdLocationApiResponse[]>([]);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [spots, setSpots] = useState<Facility[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [filter, setFilter] = useState<Filter>("ALL");
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selectedId, setSelectedId] = useState<string | number | null>(null);
 
-  const origin = activeLocation
-    ? { latitude: activeLocation.latitude, longitude: activeLocation.longitude }
-    : null;
+  const origin = activeLocation ? { latitude: activeLocation.latitude, longitude: activeLocation.longitude } : null;
 
-  const fetchLocations = useCallback(async () => {
+  const load = useCallback(async () => {
+    if (!origin) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
-    try {
-      const res = await api.get<CrowdLocationApiResponse[]>("/crowd/locations");
-      const valid = (Array.isArray(res.data) ? res.data : []).filter(
-        (l) => typeof l.latitude === "number" && typeof l.longitude === "number"
-      );
-      setLocations(valid);
-    } catch {
-      setError("Couldn't load safety zones. Tap to retry.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    const problems: string[] = [];
+    const [zonesRes, osmRes, verifiedRes] = await Promise.allSettled([
+      api.get("/location/safety-zones", {
+        params: { lat: origin.latitude.toFixed(3), lon: origin.longitude.toFixed(3), radius_km: 25 },
+        timeout: 30000,
+      }),
+      fetchNearbySafetyPoints(origin),
+      fetchFacilities(origin),
+    ]);
+    if (zonesRes.status === "fulfilled") setZones(zonesRes.value.data?.zones || []);
+    else problems.push("danger/caution zones");
+    const osm = osmRes.status === "fulfilled" ? osmRes.value : [];
+    const verified = verifiedRes.status === "fulfilled"
+      ? verifiedRes.value.filter((f) => f.is_verified && /police|hospital|medical|clinic|women|safe/i.test(f.category || "") && (f.distance_km ?? 99) <= 25)
+      : [];
+    if (osmRes.status === "rejected" && verifiedRes.status === "rejected") problems.push("police stations and hospitals");
+    setSpots(mergeSafetyPoints(verified, osm));
+    setError(problems.length ? `Couldn't load ${problems.join(" and ")}. Tap refresh to retry.` : null);
+    setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origin?.latitude, origin?.longitude]);
 
   useEffect(() => {
-    fetchLocations();
-  }, [fetchLocations]);
+    load();
+  }, [load]);
 
-  // Visible list: search + filter, sorted by distance from the active location
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return locations
-      .filter((l) => filter === "ALL" || statusFilter(l.crowd_status) === filter)
-      .filter((l) => !q || l.location_name.toLowerCase().includes(q))
-      .map((l) => ({ ...l, distance: origin ? distanceKm(origin, l) : null }))
-      .sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locations, filter, query, origin?.latitude, origin?.longitude]);
+  const counts = useMemo(
+    () => ({
+      safe: spots.length + zones.filter((z) => z.level === "safe").length,
+      caution: zones.filter((z) => z.level === "caution").length,
+      danger: zones.filter((z) => z.level === "danger").length,
+    }),
+    [spots, zones]
+  );
 
-  const selected = visible.find((l) => l.location_id === selectedId) ?? null;
-  const place = selected ?? visible[0] ?? null;
-
-  const markers: MapMarker[] = visible.map((l) => ({
-    id: l.location_id,
-    latitude: l.latitude,
-    longitude: l.longitude,
-    title: l.location_name,
-    subtitle: `${l.crowd_status ?? "LOW"} · ${l.crowd_count ?? 0}/${l.capacity ?? 0} people`,
-    color: statusColor(l.crowd_status),
-    radius: l.radius_meters,
-  }));
-
-  const center = selected
-    ? { latitude: selected.latitude, longitude: selected.longitude }
-    : origin ?? (visible[0] ? { latitude: visible[0].latitude, longitude: visible[0].longitude } : DEFAULT_CENTER);
-
-  const openDirections = (loc: { latitude: number; longitude: number; location_name: string }) => {
-    const dest = `${loc.latitude},${loc.longitude}`;
-    const url =
-      Platform.OS === "ios"
-        ? `http://maps.apple.com/?daddr=${dest}&q=${encodeURIComponent(loc.location_name)}`
-        : `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=walking`;
-    Linking.openURL(url).catch(() => {});
-  };
-
-  const counts = useMemo(() => {
-    const c = { SAFE: 0, MODERATE: 0, CROWDED: 0 };
-    locations.forEach((l) => {
-      c[statusFilter(l.crowd_status) as keyof typeof c] += 1;
-    });
-    return c;
-  }, [locations]);
-
-  const placeColor = statusColor(place?.crowd_status);
+  const markers: MapMarker[] = useMemo(() => {
+    const out: MapMarker[] = [];
+    if (filter === "all" || filter === "safe") {
+      spots
+        .filter((s) => s.latitude != null && s.longitude != null)
+        .forEach((s) =>
+          out.push({
+            id: `spot-${s.id}`,
+            latitude: s.latitude as number,
+            longitude: s.longitude as number,
+            title: s.name,
+            subtitle: `${s.category} · ${fmtKm(s.distance_km)} away · ${s.is_verified ? "Verified by TrustTrip" : "OpenStreetMap"}`,
+            color: GREEN,
+            size: 7,
+          })
+        );
+    }
+    zones
+      .filter((z) => filter === "all" || z.level === filter)
+      .forEach((z) =>
+        out.push({
+          id: z.id,
+          latitude: z.latitude,
+          longitude: z.longitude,
+          title: z.kind === "crowd" ? `${z.title} (${z.level})` : z.title,
+          subtitle: `${z.reason}${z.last_report_date ? ` · latest ${z.last_report_date}` : ""}`,
+          color: COLOR[z.level],
+          radius: z.radius_m,
+          zoneOpacity: z.level === "danger" ? 0.3 : z.level === "caution" ? 0.25 : 0.15,
+          size: 8,
+        })
+      );
+    return out;
+  }, [spots, zones, filter]);
 
   return (
-    <CosmicBackground>
-      {/* HEADER */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.8}>
-          <AppIcon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>Safety Map</Text>
-          <Text style={styles.headerSubtitle}>
-            {counts.SAFE} safe · {counts.MODERATE} moderate · {counts.CROWDED} crowded
-          </Text>
-        </View>
-        <TouchableOpacity style={styles.headerActionBtn} onPress={fetchLocations} activeOpacity={0.8}>
-          {loading ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <AppIcon name="refresh-outline" size={18} color={colors.primary} />
-          )}
-        </TouchableOpacity>
-      </View>
+    <CosmicBackground variant="light">
+      <View style={styles.container}>
+        {origin ? (
+          <LeafletMap
+            ref={mapRef}
+            style={StyleSheet.absoluteFillObject}
+            center={origin}
+            zoom={13}
+            controlsTop={error ? 150 : 104}
+            markers={markers}
+            selectedId={selectedId}
+            user={{ latitude: origin.latitude, longitude: origin.longitude, accuracy: activeLocation?.accuracy ?? null }}
+            onMarkerPress={(id) => setSelectedId(id)}
+          />
+        ) : (
+          <View style={styles.noLocation}>
+            <AppIcon name="location-outline" size={32} color={colors.textMuted} />
+            <Text style={styles.noLocTitle}>Set your location to see the safety map</Text>
+            <TouchableOpacity style={styles.noLocBtn} onPress={() => navigation.navigate("SelectLocation")}>
+              <Text style={styles.noLocBtnText}>Choose location</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
-      {/* SEARCH BAR */}
-      <View style={styles.searchBarContainer}>
-        <AppIcon name="search-outline" size={18} color={colors.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search monitored places..."
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="search"
-        />
-        {query ? (
-          <TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <AppIcon name="close" size={16} color={colors.textMuted} />
+        {/* Header overlay */}
+        <View style={styles.topBar} pointerEvents="box-none">
+          <TouchableOpacity style={styles.roundBtn} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+            <AppIcon name="arrow-back" size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.titleCard}>
+            <Text style={styles.title}>Safety Map</Text>
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {loading ? "Loading safety data…" : `${counts.safe} safe · ${counts.caution} caution · ${counts.danger} danger`}
+            </Text>
+          </View>
+          <TouchableOpacity style={styles.roundBtn} onPress={load} disabled={loading} accessibilityLabel="Refresh">
+            {loading ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={18} color={colors.primary} />}
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.filters} pointerEvents="box-none">
+          {FILTERS.map((f) => {
+            const active = filter === f.key;
+            const tint = f.key === "all" ? colors.primary : COLOR[f.key as Level];
+            return (
+              <TouchableOpacity
+                key={f.key}
+                style={[styles.chip, active && { backgroundColor: tint, borderColor: tint }]}
+                onPress={() => setFilter(f.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                {f.key !== "all" ? <View style={[styles.dot, { backgroundColor: active ? "#FFFFFF" : tint }]} /> : null}
+                <Text style={[styles.chipText, active && { color: "#FFFFFF" }]}>{f.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {error ? (
+          <TouchableOpacity style={styles.error} onPress={load}>
+            <AppIcon name="alert-circle" size={14} color="#B45309" />
+            <Text style={styles.errorText}>{error}</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {/* Legend */}
+        <View style={styles.legend}>
+          <LegendRow color={GREEN} label="Safe spot" note="Police station / hospital" />
+          <LegendRow color={YELLOW} label="Caution" note="2-3 reports or moderate crowd" />
+          <LegendRow color={RED} label="Danger zone" note="4+ reports or crowded" />
+          <Text style={styles.legendFoot}>Reports = SOS alerts & safety complaints, last 90 days. Tap a spot for details.</Text>
+        </View>
+
+        {origin ? (
+          <TouchableOpacity style={styles.recenter} onPress={() => mapRef.current?.recenter()} accessibilityLabel="Center on my location">
+            <AppIcon name="navigate" size={20} color={colors.primary} />
           </TouchableOpacity>
         ) : null}
       </View>
-
-      {/* FILTER PILLS */}
-      <View style={styles.filterPillsRow}>
-        {FILTERS.map((f) => {
-          const active = filter === f.key;
-          return (
-            <TouchableOpacity
-              key={f.key}
-              style={[styles.filterPill, active && styles.filterPillActive]}
-              onPress={() => {
-                setFilter(f.key);
-                setSelectedId(null);
-              }}
-            >
-              <Text style={active ? styles.filterPillActiveText : styles.filterPillInactiveText}>{f.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* MAP */}
-      <View style={[styles.mapContainer, { height: Math.max(260, height * 0.48) }]}>
-        <LeafletMap
-          ref={mapRef}
-          style={StyleSheet.absoluteFillObject}
-          center={center}
-          zoom={selected ? 16 : 13}
-          markers={markers}
-          user={
-            gpsCoordinates
-              ? { latitude: gpsCoordinates.latitude, longitude: gpsCoordinates.longitude, accuracy: gpsCoordinates.accuracy }
-              : origin
-          }
-          selectedId={selectedId}
-          fitToMarkers={!selected && !origin}
-          onMarkerPress={(id) => setSelectedId(Number(id))}
-        />
-
-        <TouchableOpacity
-          style={styles.recenterBtn}
-          onPress={() => {
-            setSelectedId(null);
-            mapRef.current?.recenter();
-          }}
-          activeOpacity={0.8}
-        >
-          <AppIcon name="navigate" size={18} color={colors.primary} />
-        </TouchableOpacity>
-
-        {!loading && !error && visible.length === 0 && (
-          <View style={styles.mapNotice} pointerEvents="none">
-            <Text style={styles.mapNoticeText}>
-              {locations.length === 0 ? "No monitored safety zones yet." : "No places match your search."}
-            </Text>
-          </View>
-        )}
-        {error && (
-          <TouchableOpacity style={styles.mapNotice} onPress={fetchLocations}>
-            <Text style={[styles.mapNoticeText, { color: colors.danger }]}>{error}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* SELECTED / NEAREST PLACE CARD */}
-      {place && (
-        <View style={styles.bottomCardWrap}>
-          <View style={styles.placeCard}>
-            <View style={styles.placeHeaderRow}>
-              <View style={[styles.placeThumbWrap, { backgroundColor: `${placeColor}22` }]}>
-                <AppIcon name="location" size={20} color={placeColor} />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.placeName} numberOfLines={1}>
-                  {place.location_name}
-                </Text>
-                <Text style={styles.placeSub}>
-                  {place.distance != null ? `${formatDistance(place.distance)} away` : "Distance unavailable"}
-                  {!selected ? " · Nearest" : ""}
-                </Text>
-                <View style={styles.placeStatusRow}>
-                  <View style={[styles.statusDot, { backgroundColor: placeColor }]} />
-                  <Text style={[styles.placeStatusText, { color: placeColor }]}>
-                    {place.crowd_status ?? "LOW"} · {place.crowd_count ?? 0}/{place.capacity ?? 0} (
-                    {Math.round(place.occupancy_percentage ?? 0)}%)
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.placeActionsRow}>
-              <TouchableOpacity style={styles.navigateBtn} onPress={() => openDirections(place)} activeOpacity={0.8}>
-                <AppIcon name="navigate-outline" size={15} color={colors.textPrimary} />
-                <Text style={styles.navigateBtnText}>Navigate</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.viewDetailsBtn}
-                onPress={() => navigation.navigate("CrowdLocationDetail", { location: place })}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.viewDetailsText}>View Details</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      )}
     </CosmicBackground>
   );
 }
 
+function LegendRow({ color, label, note }: { color: string; label: string; note: string }) {
+  return (
+    <View style={styles.legendRow}>
+      <View style={[styles.legendSwatch, { backgroundColor: `${color}55`, borderColor: color }]} />
+      <Text style={styles.legendLabel}>{label}</Text>
+      <Text style={styles.legendNote} numberOfLines={1}>{note}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  backBtn: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  headerActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0, 194, 146, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(0, 194, 146, 0.25)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  searchBarContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginHorizontal: 16,
-    paddingHorizontal: 14,
-    marginTop: 6,
-    marginBottom: 10,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: colors.textPrimary,
-    paddingVertical: Platform.OS === "ios" ? 10 : 8,
-  },
-  filterPillsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    paddingHorizontal: 16,
-    gap: 8,
-    marginBottom: 12,
-  },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  filterPillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterPillActiveText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.white,
-  },
-  filterPillInactiveText: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: colors.textSecondary,
-  },
-  mapContainer: {
-    marginHorizontal: 16,
-    borderRadius: 18,
-    overflow: "hidden",
-    backgroundColor: "#E2E8F0",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  recenterBtn: {
-    position: "absolute",
-    bottom: 16,
-    right: 16,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  mapNotice: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    right: 64,
-    backgroundColor: "rgba(255,255,255,0.95)",
-    borderRadius: 10,
-    padding: 10,
-  },
-  mapNoticeText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-  bottomCardWrap: {
-    paddingHorizontal: 16,
-    marginTop: 12,
-  },
-  placeCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  placeHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  placeThumbWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  placeName: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  placeSub: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  placeStatusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  placeStatusText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  placeActionsRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 14,
-  },
-  navigateBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: "#F8FAFC",
-  },
-  navigateBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  viewDetailsBtn: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-  },
-  viewDetailsText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.white,
-  },
+  container: { flex: 1 },
+  topBar: { position: "absolute", top: 8, left: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 8 },
+  roundBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 4, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  titleCard: { flex: 1, backgroundColor: "rgba(255,255,255,0.95)", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6, elevation: 4 },
+  title: { fontSize: 17, fontWeight: "800", color: colors.textPrimary },
+  subtitle: { fontSize: 12, color: colors.textSecondary },
+  filters: { position: "absolute", top: 62, left: 12, right: 12, flexDirection: "row", gap: 8 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.95)", borderWidth: 1, borderColor: "#E2E8F0", elevation: 3 },
+  chipText: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  error: { position: "absolute", top: 104, left: 12, right: 12, flexDirection: "row", gap: 6, alignItems: "center", backgroundColor: "#FFFBEB", borderRadius: 12, padding: 10, elevation: 3 },
+  errorText: { flex: 1, fontSize: 12, color: "#B45309" },
+  legend: { position: "absolute", left: 12, bottom: 20, right: 76, backgroundColor: "rgba(255,255,255,0.95)", borderRadius: 16, padding: 12, gap: 6, elevation: 4 },
+  legendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  legendSwatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 2 },
+  legendLabel: { fontSize: 13, fontWeight: "800", color: colors.textPrimary, width: 88 },
+  legendNote: { flex: 1, fontSize: 11, color: colors.textSecondary },
+  legendFoot: { fontSize: 10, color: colors.textMuted, marginTop: 2 },
+  recenter: { position: "absolute", right: 12, bottom: 20, width: 52, height: 52, borderRadius: 26, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 5 },
+  noLocation: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
+  noLocTitle: { fontSize: 15, fontWeight: "700", color: colors.textPrimary, textAlign: "center" },
+  noLocBtn: { backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  noLocBtnText: { color: "#FFFFFF", fontWeight: "800" },
 });

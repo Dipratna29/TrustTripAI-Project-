@@ -23,6 +23,11 @@ from routes.ai_routes import ai_bp
 from routes.notification_routes import notification_bp
 from routes.admin_event_routes import admin_events_bp
 from routes.ocr_routes import ocr_bp
+from routes.location_routes import location_bp
+from routes.dashboard_routes import dashboard_bp
+from routes.admin_extra_routes import admin_extra_bp
+from routes.admin_safety_routes import admin_safety_bp
+from routes.admin_media_routes import admin_media_bp
 
 from database.supabase_client import check_supabase_connection
 
@@ -31,7 +36,8 @@ logging.basicConfig(level=getattr(logging, Config.LOG_LEVEL, logging.INFO), form
 if Config.ENVIRONMENT in {"production", "staging"}:
     Config.validate()
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # reject request bodies over 5 MB (profile photos are <= 2 MB)
+# Reject request bodies over 7 MB: a 5 MB profile photo plus multipart/base64 overhead
+app.config["MAX_CONTENT_LENGTH"] = 7 * 1024 * 1024
 
 if Config.TRUST_PROXY:
     # Render/Railway/Fly terminate TLS at a proxy; trust its X-Forwarded-* headers
@@ -60,6 +66,11 @@ app.register_blueprint(ai_bp)
 app.register_blueprint(notification_bp)
 app.register_blueprint(admin_events_bp)
 app.register_blueprint(ocr_bp)
+app.register_blueprint(location_bp)
+app.register_blueprint(dashboard_bp)
+app.register_blueprint(admin_extra_bp)
+app.register_blueprint(admin_safety_bp)
+app.register_blueprint(admin_media_bp)
 
 @app.route("/", methods=["GET"])
 def index():
@@ -72,7 +83,7 @@ def index():
 
 @app.errorhandler(413)
 def payload_too_large(_err):
-    return jsonify({"success": False, "message": "Upload is too large"}), 413
+    return jsonify({"success": False, "message": "Upload is too large. The maximum photo size is 5 MB."}), 413
 
 
 @app.errorhandler(404)
