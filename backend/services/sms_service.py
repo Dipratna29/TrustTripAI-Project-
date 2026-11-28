@@ -93,13 +93,15 @@ def _alert_failure(result: SmsResult, purpose: str) -> None:
     try:
         from services.admin_event_service import record_system_event
         hour = datetime.now(timezone.utc).strftime("%Y%m%d%H")
+        # Keep the provider's reason (e.g. provider_error_21408) so admins can look it up in Twilio's docs
+        reason = result.error or result.status
         record_system_event(
             "integration.sms_failed",
             "SMS delivery failing",
-            f"{purpose} SMS could not be delivered ({result.status}). Check the Twilio configuration and account status.",
-            dedup_key=f"sms_failed:{result.status}:{hour}",
+            f"{purpose} SMS could not be delivered ({reason}). Check the Twilio configuration and account status.",
+            dedup_key=f"sms_failed:{reason}:{hour}",
             severity="WARNING",
-            metadata={"channel": "sms", "provider": "twilio", "error_code": result.status, "component": purpose},
+            metadata={"channel": "sms", "provider": "twilio", "error_code": reason, "status": result.status, "component": purpose},
         )
     except Exception:
         logger.debug("SMS failure alert not recorded")
