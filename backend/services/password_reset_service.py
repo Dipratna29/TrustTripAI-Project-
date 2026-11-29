@@ -2,8 +2,8 @@
 SMS one-time codes for TrustTrip's custom authentication:
 
   * Password reset (unauthenticated):
-        request(phone) -> SMS code -> verify(phone, code) -> reset_token
-        -> complete(reset_token, new password) -> all sessions revoked
+        request(email or phone) -> code by email (Brevo) or SMS -> verify(same identifier, code)
+        -> reset_token -> complete(reset_token, new password) -> all sessions revoked
     The legacy one-step confirm(identifier, code, new_password) used by app 1.1.0 still works.
   * Phone verification (signed-in user): request -> SMS code to the account's number -> confirm.
 
@@ -26,10 +26,11 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from config import Config
 from database import get_supabase
-from services import passwords, session_service, validators
+from services import email_service, passwords, session_service, validators
 from services.rate_limit import Cooldown, RateLimiter
 from services.sms_service import (
-    mask_phone, otp_matches, send_otp_sms, validate_configuration, verify_check, verify_configured, verify_start,
+    generate_otp, hash_otp, mask_phone, otp_matches, send_otp_sms, validate_configuration, verify_check,
+    verify_configured, verify_start,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,16 @@ VERIFY_MARKER = "twilio_verify"
 GENERIC_REQUEST_MESSAGE = (
     "If an account uses this number, a 6-digit code has been sent to it by SMS. It expires in 5 minutes."
 )
-INVALID_CODE_MESSAGE = "The code is incorrect or has expired. Check the SMS or request a new code."
+GENERIC_EMAIL_MESSAGE = (
+    "If an account uses this email address, a 6-digit code has been sent to it. It expires in 5 minutes. "
+    "Check your spam folder if you don't see it."
+)
+INVALID_CODE_MESSAGE = "The code is incorrect or has expired. Check the code or request a new one."
+EMAIL_NOT_CONFIGURED_MESSAGE = (
+    "Email codes are not available right now. Reset with your mobile number instead, "
+    "or contact support@trusttrip.com."
+)
+EMAIL_FAILED_MESSAGE = "We couldn't send the email right now. Please try again in a few minutes."
 SMS_NOT_CONFIGURED_MESSAGE = (
     "SMS codes are not available right now because the SMS service is not configured on the server. "
     "Please contact support@trusttrip.com."
@@ -90,6 +100,17 @@ def _sms_ready() -> None:
         raise PasswordResetError(SMS_NOT_CONFIGURED_MESSAGE, 503, "sms_not_configured")
 
 
+def _email_ready() -> None:
+    problem = email_service.validate_configuration()
+    if problem:
+        logger.error("Email unavailable: %s", problem)
+        raise PasswordResetError(EMAIL_NOT_CONFIGURED_MESSAGE, 503, "email_not_configured")
+
+
+def _is_email(identifier: str) -> bool:
+    return "@" in (identifier or "")
+
+
 def _delivered(result) -> bool:
     # "simulated" only happens outside production (sms_service refuses it there)
     return bool(result.sent) or result.status == "simulated"
@@ -113,11 +134,20 @@ def account_phone(user: Dict[str, Any]) -> Optional[str]:
 
 
 def _find_user(sb, identifier: str) -> Optional[Dict[str, Any]]:
-    """By phone (E.164; also matches legacy rows storing national digits) or, for app 1.1.0, username."""
+    """By email, by phone (E.164; also matches legacy rows storing national digits) or, for app 1.1.0, username."""
     ident = (identifier or "").strip()
     if not ident:
         return None
-    cols = "user_id, username, name, mob, phone_number, country_code, full_phone_number, status, password"
+    cols = "user_id, username, name, email, mob, phone_number, country_code, full_phone_number, status, password"
+    if _is_email(ident):
+        email, problem = validators.validate_email(ident)
+        if problem:
+            return None
+        rows = sb.table("users").select(cols).eq("email", email).limit(2).execute().data or []
+        if len(rows) > 1:
+            logger.warning("Email %s is shared by several accounts; reset refused", email_service.mask_email(email))
+            return None
+        return rows[0] if rows else None
     phone = validators.normalize_phone_lookup(ident)
     if phone:
         found: Dict[int, Dict[str, Any]] = {}
@@ -150,8 +180,8 @@ def _latest_code(sb, user_id: int, purpose: str) -> Optional[Dict[str, Any]]:
     return (res.data or [None])[0]
 
 
-def _issue_code(sb, user: Dict[str, Any], phone: str, purpose: str) -> None:
-    """Send and store a new code. Raises PasswordResetError when SMS delivery fails."""
+def _issue_code(sb, user: Dict[str, Any], phone: Optional[str], purpose: str, email: Optional[str] = None) -> None:
+    """Send (by email when given, otherwise SMS) and store a new code. Raises PasswordResetError when delivery fails."""
     now = _now()
     recent = (
         sb.table("password_reset_codes").select("id, created_at", count="exact")
@@ -162,7 +192,17 @@ def _issue_code(sb, user: Dict[str, Any], phone: str, purpose: str) -> None:
 
     label = "password reset" if purpose == PURPOSE_RESET else "phone verification"
     context = f"{purpose}:{user['user_id']}"
-    if verify_configured():
+    if email:
+        # Our own code, stored only as a keyed hash; Twilio Verify is SMS-only on this account
+        otp = generate_otp(6)
+        code_hash, expires_at = hash_otp(otp, context), now + timedelta(minutes=CODE_TTL_MINUTES)
+        result = email_service.send_reset_code_email(email, user.get("name"), otp, CODE_TTL_MINUTES)
+        if not _delivered(result):
+            logger.error("%s email not delivered to %s (%s)", label, email_service.mask_email(email), result.status)
+            if result.status == "not_configured":
+                raise PasswordResetError(EMAIL_NOT_CONFIGURED_MESSAGE, 503, "email_not_configured")
+            raise PasswordResetError(EMAIL_FAILED_MESSAGE, 502, "email_failed")
+    elif verify_configured():
         result = verify_start(phone, purpose=label)
         code_hash, expires_at = VERIFY_MARKER, now + timedelta(minutes=CODE_TTL_MINUTES)
     else:
@@ -192,7 +232,7 @@ def _check_code(sb, user_id: int, purpose: str, code: str, target_phone: Optiona
     """Validate and consume the newest code. Raises PasswordResetError(INVALID_CODE_MESSAGE)."""
     code = (code or "").strip()
     if not re.fullmatch(r"\d{6}", code):
-        raise PasswordResetError("Enter the 6-digit code from the SMS.", 400, "invalid_code")
+        raise PasswordResetError("Enter the 6-digit code we sent you.", 400, "invalid_code")
     row = _latest_code(sb, user_id, purpose)
     if not row:
         raise PasswordResetError(INVALID_CODE_MESSAGE, 400, "invalid_code")
@@ -252,7 +292,7 @@ def request_reset(identifier: str, client_ip: str = "", supabase=None) -> Dict[s
     """Send a reset code. Same answer whether or not the account exists."""
     key = re.sub(r"\s", "", (identifier or "").strip().lower())
     if not key:
-        raise PasswordResetError("Enter your registered mobile number with country code.", 400, "validation_failed")
+        raise PasswordResetError("Enter your email address or registered mobile number.", 400, "validation_failed")
     if not REQUEST_LIMITER.allow(f"ip:{client_ip}"):
         raise PasswordResetError("Too many reset requests. Please wait 15 minutes and try again.", 429, "rate_limited", 900)
     wait = RESEND_COOLDOWN.remaining(f"reset:{key}")
@@ -260,27 +300,36 @@ def request_reset(identifier: str, client_ip: str = "", supabase=None) -> Dict[s
         raise PasswordResetError(f"Please wait {wait} seconds before requesting another code.", 429, "cooldown", wait)
     if not REQUEST_LIMITER.allow(f"id:{key}"):
         raise PasswordResetError("Too many reset requests. Please wait 15 minutes and try again.", 429, "rate_limited", 900)
-    _sms_ready()
+    by_email = _is_email(key)
+    if by_email:
+        email, problem = validators.validate_email(key)
+        if problem:
+            raise PasswordResetError(problem, 400, "validation_failed", errors={"email": problem})
+        _email_ready()
+    else:
+        _sms_ready()
     RESEND_COOLDOWN.hit(f"reset:{key}")
 
     sb = supabase or get_supabase()
     user = _find_user(sb, identifier)
-    response = {"message": GENERIC_REQUEST_MESSAGE, "resend_after": RESEND_SECONDS, "expires_in": CODE_TTL_MINUTES * 60}
+    response = {"message": GENERIC_EMAIL_MESSAGE if by_email else GENERIC_REQUEST_MESSAGE,
+                "resend_after": RESEND_SECONDS, "expires_in": CODE_TTL_MINUTES * 60,
+                "channel": "email" if by_email else "sms"}
     if not user or str(user.get("status") or "ACTIVE").upper() != "ACTIVE":
         return response
-    phone = account_phone(user)
-    if not phone:
+    phone = None if by_email else account_phone(user)
+    if not by_email and not phone:
         logger.info("Password reset requested for user %s without a valid phone", user["user_id"])
         return response
     latest = _latest_code(sb, user["user_id"], PURPOSE_RESET)
     if latest and _now() - _parse_ts(latest["created_at"]) < timedelta(seconds=RESEND_SECONDS):
         return response  # another worker sent one moments ago
-    _issue_code(sb, user, phone, PURPOSE_RESET)
+    _issue_code(sb, user, phone, PURPOSE_RESET, email=email if by_email else None)
     return response
 
 
 def verify_reset_code(identifier: str, code: str, client_ip: str = "", supabase=None) -> str:
-    """Check the SMS code and return a short-lived, single-use reset token."""
+    """Check the emailed or texted code and return a short-lived, single-use reset token."""
     key = re.sub(r"\s", "", (identifier or "").strip().lower())
     if not CONFIRM_LIMITER.allow(f"ip:{client_ip}") or not CONFIRM_LIMITER.allow(f"id:{key}"):
         raise PasswordResetError("Too many attempts. Please wait 15 minutes and try again.", 429, "rate_limited", 900)
@@ -288,7 +337,7 @@ def verify_reset_code(identifier: str, code: str, client_ip: str = "", supabase=
     user = _find_user(sb, identifier)
     if not user:
         if not re.fullmatch(r"\d{6}", (code or "").strip()):
-            raise PasswordResetError("Enter the 6-digit code from the SMS.", 400, "invalid_code")
+            raise PasswordResetError("Enter the 6-digit code we sent you.", 400, "invalid_code")
         raise PasswordResetError(INVALID_CODE_MESSAGE, 400, "invalid_code")
     row = _check_code(sb, user["user_id"], PURPOSE_RESET, code)
     return _reset_serializer().dumps({

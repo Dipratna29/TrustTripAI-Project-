@@ -7,16 +7,14 @@ import AppIcon from "../components/common/AppIcon";
 import { AuthLayout, FormBanner, LinkButton, OtpInput, PasswordChecklist, PhoneField, countryForDial } from "../components/auth/AuthUI";
 import { Country } from "../components/CountryPickerModal";
 import { getFriendlyErrorMessage } from "../utils/apiError";
-import { apiFieldErrors, toE164, validateConfirm, validatePassword, validatePhone } from "../utils/validation";
+import { apiFieldErrors, toE164, validateConfirm, validateEmail, validatePassword, validatePhone } from "../utils/validation";
 import { colors } from "../theme";
 
 type Step = "phone" | "code" | "password" | "done";
+type Method = "email" | "phone";
 
 const STEP_TEXT: Record<Step, { title: string; subtitle: string }> = {
-  phone: {
-    title: "Reset your password",
-    subtitle: "Enter the mobile number on your account. We'll text you a 6-digit code.",
-  },
+  phone: { title: "Reset your password", subtitle: "" },
   code: { title: "Enter the code", subtitle: "" },
   password: { title: "Choose a new password", subtitle: "You'll be signed out on every device after the change." },
   done: { title: "Password changed", subtitle: "Your password has been updated. Sign in with your new password." },
@@ -24,6 +22,8 @@ const STEP_TEXT: Record<Step, { title: string; subtitle: string }> = {
 
 export default function ForgotPasswordScreen({ navigation }: any) {
   const [step, setStep] = useState<Step>("phone");
+  const [method, setMethod] = useState<Method>("email");
+  const [email, setEmail] = useState("");
   const [country, setCountry] = useState<Country>(countryForDial("+91"));
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -48,17 +48,27 @@ export default function ForgotPasswordScreen({ navigation }: any) {
   }, [cooldown > 0, expiresAt]);
 
   const e164 = toE164(country.dial_code, phone);
+  const cleanEmail = email.trim().toLowerCase();
+  // The backend accepts either; the same identifier is sent again with the code
+  const identifier = method === "email" ? { email: cleanEmail } : { phone: e164 };
+
+  const switchMethod = () => {
+    setMethod((m) => (m === "email" ? "phone" : "email"));
+    setFieldError({});
+    setError(null);
+    setCooldown(0);
+  };
   const secondsLeft = expiresAt ? Math.max(0, Math.round((expiresAt - now) / 1000)) : 0;
 
   const requestCode = async () => {
-    const problem = validatePhone(country.dial_code, phone);
-    setFieldError({ phone: problem });
+    const problem = method === "email" ? validateEmail(email) : validatePhone(country.dial_code, phone);
+    setFieldError({ [method]: problem });
     if (problem || loading || cooldown > 0) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.post("/auth/password-reset/request", { phone: e164 }, { timeout: 45000 });
-      setInfo(res.data?.message || "If an account uses this number, a code has been sent.");
+      const res = await api.post("/auth/password-reset/request", identifier, { timeout: 45000 });
+      setInfo(res.data?.message || "If an account uses these details, a code has been sent.");
       setCooldown(res.data?.resend_after || 60);
       setExpiresAt(Date.now() + (res.data?.expires_in || 300) * 1000);
       setCode("");
@@ -82,7 +92,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
     setError(null);
     setFieldError({});
     try {
-      const res = await api.post("/auth/password-reset/verify", { phone: e164, code }, { timeout: 30000 });
+      const res = await api.post("/auth/password-reset/verify", { ...identifier, code }, { timeout: 30000 });
       setResetToken(res.data.reset_token);
       setInfo(null);
       setStep("password");
@@ -124,9 +134,14 @@ export default function ForgotPasswordScreen({ navigation }: any) {
   };
 
   const text = STEP_TEXT[step];
+  const target = method === "email" ? cleanEmail : `${country.dial_code} ${phone.trim()}`;
   const subtitle =
     step === "code"
-      ? `We sent a code to ${country.dial_code} ${phone.trim()} if it belongs to an account.`
+      ? `We sent a code to ${target} if it belongs to an account.`
+      : step === "phone"
+      ? method === "email"
+        ? "Enter the email address on your account. We'll email you a 6-digit code."
+        : "Enter the mobile number on your account. We'll text you a 6-digit code."
       : text.subtitle;
 
   return (
@@ -135,21 +150,47 @@ export default function ForgotPasswordScreen({ navigation }: any) {
       <FormBanner type="error" message={error} />
       <FormBanner type="info" message={step === "code" ? info : null} />
 
+      {step === "phone" && method === "email" && (
+        <AppTextInput
+          label="Email address"
+          leftIcon="mail-outline"
+          value={email}
+          onChangeText={(v) => {
+            setEmail(v);
+            setFieldError({});
+            setError(null);
+          }}
+          error={fieldError.email}
+          placeholder="name@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="send"
+          onSubmitEditing={requestCode}
+          editable={!loading}
+          maxLength={254}
+        />
+      )}
+
       {step === "phone" && (
         <>
-          <PhoneField
-            label="Registered mobile number"
-            country={country}
-            onCountryChange={setCountry}
-            value={phone}
-            onChangeText={(v) => {
-              setPhone(v);
-              setFieldError({});
-              setError(null);
-            }}
-            error={fieldError.phone}
-            editable={!loading}
-          />
+          {method === "phone" && (
+            <PhoneField
+              label="Registered mobile number"
+              country={country}
+              onCountryChange={setCountry}
+              value={phone}
+              onChangeText={(v) => {
+                setPhone(v);
+                setFieldError({});
+                setError(null);
+              }}
+              error={fieldError.phone}
+              editable={!loading}
+            />
+          )}
           <Button
             title={cooldown > 0 ? `Send code again in ${cooldown}s` : "Send Code"}
             size="lg"
@@ -157,6 +198,14 @@ export default function ForgotPasswordScreen({ navigation }: any) {
             loading={loading}
             disabled={loading || cooldown > 0}
           />
+          <View style={styles.resendRow}>
+            <Text style={styles.metaInline}>{method === "email" ? "No email on your account? " : "Prefer email? "}</Text>
+            <LinkButton
+              label={method === "email" ? "Use mobile number" : "Use email address"}
+              onPress={switchMethod}
+              disabled={loading}
+            />
+          </View>
         </>
       )}
 

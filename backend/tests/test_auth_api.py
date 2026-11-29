@@ -801,3 +801,103 @@ class TwilioVerifyConfigTests(unittest.TestCase):
             alert.assert_not_called()
             sms_service.send_sms("+919876543210", "hello", purpose="password reset")
             alert.assert_called_once()
+
+
+class EmailPasswordResetTests(AuthTestBase):
+    """Reset by email through Brevo (mocked); phone reset keeps working for app 1.2.0."""
+    EMAIL = "asha@example.com"
+    BREVO_ENV = {"BREVO_API_KEY": "xkeysib-test", "EMAIL_FROM": "no-reply@trusttrip.test", "EMAIL_FROM_NAME": ""}
+
+    def setUp(self):
+        super().setUp()
+        self.mails = []
+
+        def fake_post(url, json=None, headers=None, timeout=None):
+            self.assertEqual(url, "https://api.brevo.com/v3/smtp/email")
+            self.assertEqual(headers["api-key"], "xkeysib-test")
+            self.mails.append(json)
+            resp = MagicMock(status_code=201)
+            resp.json.return_value = {"messageId": "<m1@brevo>"}
+            return resp
+
+        self.extra = [
+            patch.dict(os.environ, self.BREVO_ENV),
+            patch("services.email_service.requests.post", side_effect=fake_post),
+            patch("services.admin_event_service.record_system_event", return_value=True),
+        ]
+        for p in self.extra:
+            p.start()
+        self.signed_in()
+
+    def tearDown(self):
+        for p in reversed(self.extra):
+            p.stop()
+        super().tearDown()
+
+    def mailed_code(self):
+        import re as _re
+        return _re.search(r"\b(\d{6})\b", self.mails[-1]["textContent"]).group(1)
+
+    def request_code(self, email=EMAIL):
+        return self.client.post("/auth/password-reset/request", json={"email": email})
+
+    def test_full_reset_by_email(self):
+        res = self.request_code("  Asha@Example.COM ")
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(res.get_json()["channel"], "email")
+        mail = self.mails[-1]
+        self.assertEqual(mail["to"], [{"email": self.EMAIL, "name": "Asha Kulkarni"}])
+        self.assertEqual(mail["sender"], {"name": "TrustTrip", "email": "no-reply@trusttrip.test"})
+        code = self.mailed_code()
+        self.assertIn(code, mail["htmlContent"])
+        self.assertEqual(self.sent_codes, [])  # no SMS
+        row = self.db.tables["password_reset_codes"][0]
+        self.assertNotIn(code, str(row))  # stored hashed only
+        self.assertIsNone(row["target_phone"])
+        res = self.client.post("/auth/password-reset/verify", json={"email": self.EMAIL, "code": code})
+        self.assertEqual(res.status_code, 200, res.get_json())
+        res = self.client.post("/auth/password-reset/complete", json={
+            "reset_token": res.get_json()["reset_token"], "new_password": NEW_STRONG, "confirm_password": NEW_STRONG})
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(self.login(password=NEW_STRONG).status_code, 200)
+
+    def test_unknown_email_gets_same_answer_and_no_mail(self):
+        a, b = self.request_code("nobody@example.com"), self.request_code()
+        self.assertEqual((a.status_code, b.status_code), (200, 200))
+        self.assertEqual(a.get_json()["message"], b.get_json()["message"])
+        self.assertEqual(len(self.mails), 1)
+
+    def test_wrong_codes_lock_and_code_is_single_use(self):
+        self.request_code()
+        code = self.mailed_code()
+        bad = self.client.post("/auth/password-reset/verify", json={"email": self.EMAIL, "code": "000000"})
+        self.assertIn("4 attempts left", bad.get_json()["message"])
+        ok = self.client.post("/auth/password-reset/verify", json={"email": self.EMAIL, "code": code})
+        self.assertEqual(ok.status_code, 200)
+        again = self.client.post("/auth/password-reset/verify", json={"email": self.EMAIL, "code": code})
+        self.assertEqual(again.status_code, 400)
+
+    def test_invalid_email_and_cooldown(self):
+        res = self.request_code("asha@")
+        self.assertEqual((res.status_code, res.get_json()["error"]), (400, "validation_failed"))
+        self.request_code()
+        self.assertEqual(self.request_code().status_code, 429)
+
+    def test_brevo_rejection_reports_email_failed(self):
+        with patch("services.email_service.requests.post",
+                   return_value=MagicMock(status_code=401, json=MagicMock(return_value={"code": "unauthorized"}))):
+            res = self.request_code()
+        self.assertEqual((res.status_code, res.get_json()["error"]), (502, "email_failed"))
+        self.assertEqual(self.db.tables["password_reset_codes"], [])
+
+    def test_production_without_brevo_says_not_configured(self):
+        with patch.dict(os.environ, {"ENVIRONMENT": "production", "BREVO_API_KEY": "", "EMAIL_FROM": ""}):
+            res = self.request_code()
+        self.assertEqual((res.status_code, res.get_json()["error"]), (503, "email_not_configured"))
+
+    def test_phone_reset_still_works(self):
+        res = self.client.post("/auth/password-reset/request", json={"phone": "+919876543210"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["channel"], "sms")
+        self.assertEqual(len(self.sent_codes), 1)
+        self.assertEqual(self.mails, [])

@@ -145,7 +145,7 @@ def password_change():
 # ---------------------------------------------------------------------------
 
 def _reset_identifier(data):
-    return str(data.get("phone") or data.get("identifier") or "")
+    return str(data.get("email") or data.get("phone") or data.get("identifier") or "")
 
 
 @auth_bp.route("/auth/password-reset/request", methods=["POST"])
