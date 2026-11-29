@@ -798,7 +798,10 @@ class TwilioVerifyConfigTests(unittest.TestCase):
         with patch.dict(os.environ, env), patch.object(sms_service.requests, "post", return_value=resp), \
                 patch("services.admin_event_service.record_system_event", return_value=True) as alert:
             self.assertFalse(sms_service.send_welcome_sms("+919876543210", "Asha")[0])
+            resp.json.return_value = {"code": 572002}  # trial number not assigned to this recipient
+            self.assertFalse(sms_service.send_welcome_sms("+919876543210", "Asha")[0])
             alert.assert_not_called()
+            resp.json.return_value = {"code": 572006}
             sms_service.send_sms("+919876543210", "hello", purpose="password reset")
             alert.assert_called_once()
 

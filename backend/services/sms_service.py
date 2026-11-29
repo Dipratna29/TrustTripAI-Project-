@@ -37,7 +37,9 @@ logger = logging.getLogger(__name__)
 
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 TWILIO_TIMEOUT_SECONDS = 10
-TRIAL_TEMPLATE_ONLY = "572006"  # trial accounts may only send Twilio's predefined templates
+# 572xxx = Twilio trial-account restrictions (e.g. 572006 custom text not allowed, 572002 wrong trial
+# number for this recipient). The welcome SMS cannot work on a trial, so those failures raise no alert.
+TRIAL_RESTRICTION_PREFIX = "572"
 VERIFY_URL = "https://verify.twilio.com/v2/Services/{sid}/{resource}"
 
 
@@ -184,7 +186,7 @@ def send_sms(to_phone: str, message: str, purpose: str = "general") -> SmsResult
     code = str(err.get("code") or resp.status_code)
     logger.warning("Twilio rejected %s SMS to %s: code=%s", purpose, mask_phone(to), code)
     result = SmsResult(False, "failed", error=f"provider_error_{code}")
-    if not (purpose == "welcome" and code == TRIAL_TEMPLATE_ONLY):
+    if not (purpose == "welcome" and code.startswith(TRIAL_RESTRICTION_PREFIX)):
         _alert_failure(result, purpose)
     return result
 
