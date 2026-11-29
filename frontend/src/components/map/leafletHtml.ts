@@ -16,6 +16,16 @@ export type MapMarker = {
   zoneOpacity?: number;
   /** Dot size in px (default 9, selected 12) */
   size?: number;
+  /** Short text (e.g. a stop number, "A", "B") drawn in a round badge instead of a dot */
+  label?: string;
+};
+
+export type MapRoute = {
+  /** [latitude, longitude] pairs */
+  points: [number, number][];
+  color?: string;
+  weight?: number;
+  dashed?: boolean;
 };
 
 export type MapPayload = {
@@ -29,6 +39,8 @@ export type MapPayload = {
   baseLayer?: "satellite" | "streets";
   /** Push the zoom / layer controls down (px) when the screen overlays a header on the map */
   controlsTop?: number;
+  /** Lines drawn under the markers (e.g. a trip's road route) */
+  routes?: MapRoute[];
 };
 
 export function buildLeafletHtml(initial: MapPayload) {
@@ -42,6 +54,8 @@ export function buildLeafletHtml(initial: MapPayload) {
 <style>
   html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #E2E8F0; }
   .leaflet-control-attribution { font-size: 9px; }
+  .tt-badge { min-width: 24px; height: 24px; padding: 0 5px; box-sizing: border-box; border-radius: 12px; border: 2px solid #fff;
+    color: #fff; font: 800 12px/20px sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
   .tt-user { width: 16px; height: 16px; border-radius: 50%; background: #3B82F6; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(59,130,246,.35); }
   #err { display:none; position:absolute; inset:0; align-items:center; justify-content:center; font: 14px sans-serif; color:#475569; text-align:center; padding:24px; }
 </style>
@@ -97,6 +111,14 @@ export function buildLeafletHtml(initial: MapPayload) {
     layer.clearLayers();
     userLayer.clearLayers();
     var bounds = [];
+    (next.routes || []).forEach(function (r) {
+      if (!r.points || r.points.length < 2) return;
+      L.polyline(r.points, { color: "#ffffff", weight: (r.weight || 5) + 4, opacity: 0.85 }).addTo(layer);
+      L.polyline(r.points, { color: r.color || "#2563EB", weight: r.weight || 5, opacity: 0.95, dashArray: r.dashed ? "8 8" : null }).addTo(layer);
+      var step = Math.max(1, Math.floor(r.points.length / 40));
+      for (var k = 0; k < r.points.length; k += step) bounds.push(r.points[k]);
+      bounds.push(r.points[r.points.length - 1]);
+    });
     (next.markers || []).forEach(function (m) {
       if (typeof m.latitude !== "number" || typeof m.longitude !== "number") return;
       var color = m.color || "#00C292";
@@ -106,9 +128,13 @@ export function buildLeafletHtml(initial: MapPayload) {
         zone.bindPopup("<b>" + esc(m.title) + "</b>" + (m.subtitle ? "<br/>" + esc(m.subtitle) : ""));
         zone.on("click", function () { post({ type: "markerPress", id: m.id }); });
       }
-      var marker = L.circleMarker([m.latitude, m.longitude], {
-        radius: selected ? (m.size || 9) + 3 : (m.size || 9), color: "#ffffff", weight: 2, fillColor: color, fillOpacity: 1
-      }).addTo(layer);
+      var marker = m.label
+        ? L.marker([m.latitude, m.longitude], { zIndexOffset: selected ? 1000 : 0, icon: L.divIcon({ className: "",
+            iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12],
+            html: '<div class="tt-badge" style="background:' + esc(color) + (selected ? ';transform:scale(1.25)' : '') + '">' + esc(m.label) + '</div>' }) }).addTo(layer)
+        : L.circleMarker([m.latitude, m.longitude], {
+            radius: selected ? (m.size || 9) + 3 : (m.size || 9), color: "#ffffff", weight: 2, fillColor: color, fillOpacity: 1
+          }).addTo(layer);
       marker.bindPopup("<b>" + esc(m.title) + "</b>" + (m.subtitle ? "<br/>" + esc(m.subtitle) : ""));
       marker.on("click", function () { post({ type: "markerPress", id: m.id }); });
       if (selected) marker.openPopup();

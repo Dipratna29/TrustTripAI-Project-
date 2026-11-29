@@ -73,12 +73,20 @@ def get_preference():
 @require_user
 def put_preference():
     try:
-        saved = prefs.save_preference(g.user_id, request.get_json(silent=True) or {})
+        body = request.get_json(silent=True) or {}
+        saved = prefs.save_preference(g.user_id, body)
     except prefs.LocationPreferenceError as err:
         return jsonify({"success": False, "message": str(err), "errors": err.errors}), err.status
     except Exception:
         logger.exception("Location preference save failed")
         return jsonify({"success": False, "message": "Could not save your location. Please try again."}), 503
+    if saved.get("source") == "gps":
+        # A real GPS fix is also a crowd check-in (feeds Crowd Zones and the admin User Map)
+        try:
+            from services.crowd_service import record_user_location
+            record_user_location(g.user_id, float(body["latitude"]), float(body["longitude"]))
+        except Exception:
+            logger.warning("Crowd check-in from location save failed", exc_info=True)
     return jsonify({"success": True, "location": saved})
 
 

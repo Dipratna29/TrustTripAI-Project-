@@ -28,6 +28,8 @@ from routes.dashboard_routes import dashboard_bp
 from routes.admin_extra_routes import admin_extra_bp
 from routes.admin_safety_routes import admin_safety_bp
 from routes.admin_media_routes import admin_media_bp
+from routes.admin_presence_routes import admin_presence_bp
+from routes.trip_routes import trip_bp
 
 from database.supabase_client import check_supabase_connection
 
@@ -71,6 +73,8 @@ app.register_blueprint(dashboard_bp)
 app.register_blueprint(admin_extra_bp)
 app.register_blueprint(admin_safety_bp)
 app.register_blueprint(admin_media_bp)
+app.register_blueprint(admin_presence_bp)
+app.register_blueprint(trip_bp)
 
 @app.route("/", methods=["GET"])
 def index():

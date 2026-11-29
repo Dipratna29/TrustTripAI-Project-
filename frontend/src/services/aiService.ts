@@ -7,6 +7,7 @@
 
 import api from '../config/api';
 import { getFriendlyErrorMessage } from '../utils/apiError';
+import type { TripRequest } from './tripService';
 
 export interface AIChatRequest {
   message: string;
@@ -16,12 +17,20 @@ export interface AIChatRequest {
     longitude: number;
   } | null;
   user_id?: string;
+  /** Shown to the assistant so it can greet the traveler by name */
+  user_name?: string;
+  /** Voice assistant: short spoken answers, no formatting */
+  voice?: boolean;
+  /** en | hi | mr: language of the spoken answer */
+  voice_language?: string;
 }
 
 export interface AIChatResponse {
   success: boolean;
   message: string;
   conversation_id?: string;
+  /** Set when the assistant planned a trip: the app offers "Create Your Trip" */
+  trip_request?: TripRequest | null;
   model?: string;
   usage?: {
     prompt_tokens?: number;
@@ -47,9 +56,11 @@ export const sendChatMessage = async (params: AIChatRequest): Promise<AIChatResp
       message: params.message.trim(),
       conversation_id: params.conversation_id,
       location: params.location || undefined,
-      user_id: params.user_id,
+      user_name: params.user_name,
+      voice: params.voice || undefined,
+      voice_language: params.voice_language,
     }, {
-      timeout: 25000,
+      timeout: 45000,
     });
 
     return response.data;

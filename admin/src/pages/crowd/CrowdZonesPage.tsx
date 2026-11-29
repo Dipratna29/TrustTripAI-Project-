@@ -9,6 +9,8 @@ import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Skeleton } from '../../components/common/Skeleton';
+import { Avatar } from '../../components/common/Avatar';
+import { Link } from 'react-router-dom';
 
 interface Zone {
   location_id: number;
@@ -22,6 +24,12 @@ interface Zone {
   occupancy_percentage: number;
   crowd_status: string;
 }
+interface Occupant { user_id: number; name: string; username: string; profile_photo_url?: string | null; seen_at?: string; place?: string | null }
+const ago = (iso?: string) => {
+  if (!iso) return '';
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+};
 type Form = { location_name: string; latitude: string; longitude: string; radius_meters: string; capacity: string; status: string };
 const EMPTY: Form = { location_name: '', latitude: '', longitude: '', radius_meters: '500', capacity: '1000', status: 'ACTIVE' };
 const tone = (s: string) => (s === 'HIGH' || s === 'OVERCROWDED' ? 'danger' : s === 'MODERATE' ? 'warning' : 'success');
@@ -59,6 +67,22 @@ const PickerMap: React.FC<{ lat?: number; lon?: number; radius: number; onPick: 
 export const CrowdZonesPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('facilities:write');
+  const canSeePeople = hasPermission('users:read');
+  const [peopleZone, setPeopleZone] = useState<Zone | null>(null);
+  const [people, setPeople] = useState<Occupant[] | null>(null);
+  const [peopleError, setPeopleError] = useState<string | null>(null);
+
+  const showPeople = async (z: Zone) => {
+    setPeopleZone(z);
+    setPeople(null);
+    setPeopleError(null);
+    try {
+      const res = await api.get(`/api/admin/crowd-zones/${z.location_id}/people`);
+      setPeople(res.people || []);
+    } catch (e: any) {
+      setPeopleError(e.message || 'Could not load the people in this zone');
+    }
+  };
   const [zones, setZones] = useState<Zone[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +180,7 @@ export const CrowdZonesPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">Crowd Zones</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Monitored places shown on the app's Crowd and Safety Map screens. Occupancy updates live from traveler check-ins.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Monitored places shown on the app's Crowd and Safety Map screens. Occupancy counts travelers whose GPS check-in from the last 30 minutes is inside the zone.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={load} leftIcon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}>Refresh</Button>
@@ -198,7 +222,13 @@ export const CrowdZonesPage: React.FC = () => {
                 </div>
               </div>
               <div className="flex gap-2 mt-4">
-                <a className="text-xs font-bold text-brand-600" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${z.latitude},${z.longitude}`}>Open map ↗</a>
+                <a className="text-xs font-bold text-brand-600 self-center" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${z.latitude},${z.longitude}`}>Open map ↗</a>
+                {canSeePeople && z.status === 'ACTIVE' && (
+                  <button onClick={() => showPeople(z)} disabled={!z.crowd_count}
+                    className="text-xs font-bold text-blue-600 disabled:text-slate-400 self-center flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5" /> {z.crowd_count ? `${z.crowd_count} inside` : 'Nobody inside'}
+                  </button>
+                )}
                 {canWrite && (
                   <div className="ml-auto flex gap-1">
                     <Button size="sm" variant="ghost" onClick={() => openEdit(z)} leftIcon={<Pencil className="w-3.5 h-3.5" />}>Edit</Button>
@@ -241,6 +271,37 @@ export const CrowdZonesPage: React.FC = () => {
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
             <Button onClick={save} isLoading={saving}>{editing ? 'Save changes' : 'Create zone'}</Button>
           </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={!!peopleZone} onClose={() => setPeopleZone(null)} title={`People in ${peopleZone?.location_name || ''}`}
+        subtitle="Travelers whose latest GPS check-in is inside this zone's radius">
+        {peopleError ? (
+          <p className="text-sm text-rose-600">{peopleError}</p>
+        ) : people === null ? (
+          <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>
+        ) : people.length === 0 ? (
+          <p className="text-sm text-slate-500">Nobody is inside this zone right now.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
+            {people.map((p) => (
+              <li key={p.user_id} className="py-2.5 flex items-center gap-3">
+                <Avatar src={p.profile_photo_url} name={p.name} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{p.name}</p>
+                  <p className="text-xs text-slate-500 truncate">@{p.username}{p.place ? ` · ${p.place}` : ''}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] font-bold text-emerald-600">{ago(p.seen_at)}</p>
+                  <Link to={`/users/${p.user_id}`} className="text-[11px] font-semibold text-brand-600">Profile</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex justify-between items-center pt-4">
+          <Link to="/user-map" className="text-xs font-bold text-brand-600">Open User Map →</Link>
+          <Button variant="ghost" onClick={() => setPeopleZone(null)}>Close</Button>
         </div>
       </Modal>
 

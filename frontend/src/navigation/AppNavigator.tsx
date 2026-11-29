@@ -34,6 +34,10 @@ import EquipmentScreen from "../screens/Equipment/EquipmentScreen";
 import WomenSafetyDetailScreen from "../screens/women/WomenSafetyDetailScreen";
 import SOSDetailScreen from "../screens/SOS/SOSDetailScreen";
 import ChatBotScreen from "../screens/ChatBotScreen";
+import YourTripsScreen from "../screens/Trip/YourTripsScreen";
+import VoiceAssistantScreen from "../screens/VoiceAssistantScreen";
+import PlanTripScreen from "../screens/Trip/PlanTripScreen";
+import TripDetailScreen from "../screens/Trip/TripDetailScreen";
 import MyComplaintsScreen from "../screens/complaints/MyComplaintsScreen";
 import MyOrdersScreen from "../screens/Equipment/MyOrdersScreen";
 import PaymentSuccessScreen from "../screens/Equipment/PaymentSuccessScreen";
@@ -131,9 +135,13 @@ function RootNavigationContent() {
     try {
       const content = response.notification.request.content;
       const data = (content.data as any) || {};
+      // Opening the app from a link reports an empty "notification" with no id or content: not a real tap
+      const empty = !response.notification.request.identifier && !content.title && !content.body && !Object.keys(data).length;
+      if (empty) return;
       console.log("Notification tapped from phone tray:", content);
 
-      if (navigationRef.current) {
+      // The Notifications screen needs a signed-in traveler
+      if (navigationRef.current && isAuthenticated) {
         const notifItem = {
           notification_id: data.notification_id || Date.now(),
           user_id: data.user_id || 0,
@@ -208,6 +216,10 @@ function RootNavigationContent() {
               <Stack.Screen name="Equipment" component={EquipmentScreen} />
               <Stack.Screen name="EquipmentDetails" component={EquipmentDetailsScreen} />
               <Stack.Screen name="ChatBot" component={ChatBotScreen} />
+              <Stack.Screen name="YourTrips" component={YourTripsScreen} />
+              <Stack.Screen name="PlanTrip" component={PlanTripScreen} />
+              <Stack.Screen name="TripDetail" component={TripDetailScreen} />
+              <Stack.Screen name="VoiceAssistant" component={VoiceAssistantScreen} options={{ animation: "fade_from_bottom" }} />
               <Stack.Screen name="Offers" component={OffersScreen} />
               <Stack.Screen name="DebugAxiosErrors" component={DebugAxiosErrorsScreen} />
             </>

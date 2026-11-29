@@ -13,6 +13,7 @@ import { SecurityPage } from './pages/security/SecurityPage';
 import { SafetyMapManagerPage } from './pages/safety/SafetyMapManagerPage';
 import { UsersPage } from './pages/users/UsersPage';
 import { UserDetailPage } from './pages/users/UserDetailPage';
+import { UserMapPage } from './pages/users/UserMapPage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
 import { LowStockPage } from './pages/inventory/LowStockPage';
 import { InventoryHistoryPage } from './pages/inventory/InventoryHistoryPage';
@@ -85,6 +86,7 @@ export const App: React.FC = () => {
               {/* Users */}
               <Route path="users" element={<UsersPage />} />
               <Route path="users/:id" element={<UserDetailPage />} />
+              <Route path="user-map" element={<UserMapPage />} />
 
               {/* Inventory */}
               <Route path="inventory" element={<InventoryPage />} />

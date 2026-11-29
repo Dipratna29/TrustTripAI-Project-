@@ -5,10 +5,12 @@ in travel, traveler safety, real TrustTrip app features, and live Supabase data 
 """
 
 import os
+import re
+import json
 import time
 import math
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from collections import defaultdict
 
 from config import Config
@@ -100,7 +102,8 @@ def clear_conversation(conversation_id: str):
         del _conversations[conversation_id]
 
 
-def retrieve_trusttrip_context(query: str, location: Optional[Dict[str, float]] = None, user_id: Optional[str] = None) -> str:
+def retrieve_trusttrip_context(query: str, location: Optional[Dict[str, float]] = None, user_id: Optional[int] = None,
+                               username: Optional[str] = None) -> str:
     """
     RAG Engine: Retrieves real data from Supabase to provide factual context to Groq.
     Never hallucinates inventory, prices, facilities, guides, or incidents.
@@ -140,12 +143,14 @@ def retrieve_trusttrip_context(query: str, location: Optional[Dict[str, float]] 
     # 2. Safety Equipment & Inventory
     if any(k in q for k in ["equipment", "gear", "safety kit", "tracker", "beacon", "vest", "rental", "inventory", "buy gear", "helmet", "first aid kit"]):
         try:
-            res = supabase.table("safety_equipment").select("id, name, category, price, description").limit(10).execute()
+            res = (supabase.table("inventory_items").select("id, name, category, price, current_stock, description, status")
+                   .neq("status", "INACTIVE").limit(15).execute())
             equipments = res.data or []
             if equipments:
                 eq_lines = []
                 for e in equipments:
-                    eq_lines.append(f"- {e.get('name')} ({e.get('category')}): INR {e.get('price')} — {e.get('description', '')}")
+                    stock = "in stock" if int(e.get("current_stock") or 0) > 0 else "out of stock"
+                    eq_lines.append(f"- {e.get('name')} ({e.get('category')}): INR {e.get('price')}, {stock} — {e.get('description') or ''}")
                 context_chunks.append("REAL TRUSTTRIP SAFETY EQUIPMENT ITEMS:\n" + "\n".join(eq_lines))
         except Exception as err:
             logger.debug("Equipment lookup error: %s", err)
@@ -186,9 +191,9 @@ def retrieve_trusttrip_context(query: str, location: Optional[Dict[str, float]] 
             logger.debug("Offers lookup error: %s", err)
 
     # 6. User Complaints & Grievances (if user_id/username exists)
-    if user_id and any(k in q for k in ["my complaint", "my complaints", "complaint status", "grievance status", "reported issue"]):
+    if username and any(k in q for k in ["my complaint", "my complaints", "complaint status", "grievance status", "reported issue", "my report"]):
         try:
-            res = supabase.table("complaints").select("id, category, description, status, created_at, admin_response").eq("username", user_id).order("created_at", desc=True).limit(5).execute()
+            res = supabase.table("complaints").select("id, category, description, status, created_at, admin_response").eq("username", username).order("created_at", desc=True).limit(5).execute()
             user_complaints = res.data or []
             if user_complaints:
                 c_lines = [f"- Incident #{c.get('id')}: Category '{c.get('category')}', Status: {c.get('status')}, Admin Note: {c.get('admin_response', 'In review')}" for c in user_complaints]
@@ -199,90 +204,254 @@ def retrieve_trusttrip_context(query: str, location: Optional[Dict[str, float]] 
             logger.debug("User complaints lookup error: %s", err)
 
     # 7. User Active SOS Incident (if user_id/username exists)
-    if user_id and any(k in q for k in ["my sos", "sos status", "emergency status", "active emergency"]):
+    if user_id and any(k in q for k in ["my sos", "sos status", "emergency status", "active emergency", "my alert"]):
         try:
-            res = supabase.table("sos_incidents").select("id, status, created_at, responder_note").eq("username", user_id).order("created_at", desc=True).limit(1).execute()
+            res = (supabase.table("sos_incidents").select("id, status, emergency_type, location_name, created_at")
+                   .eq("user_id", int(user_id)).order("created_at", desc=True).limit(1).execute())
             sos_data = res.data or []
             if sos_data:
                 incident = sos_data[0]
-                context_chunks.append(f"USER'S LATEST SOS INCIDENT: ID #{incident.get('id')}, Status: {incident.get('status')}, Admin Note: {incident.get('responder_note', 'No note')}")
+                context_chunks.append(f"USER'S LATEST SOS ALERT: #{incident.get('id')} ({incident.get('emergency_type')}) at {incident.get('location_name')}, status {incident.get('status')}, sent {incident.get('created_at')}")
             else:
                 context_chunks.append("USER SOS STATUS: The user has no recorded SOS incidents.")
         except Exception as err:
             logger.debug("User SOS lookup error: %s", err)
 
-    return "\n\n".join(context_chunks)
+    # 8. The user's saved trips ("Your Trip")
+    if user_id and any(k in q for k in ["my trip", "my trips", "your trip", "saved trip", "planned trip", "itinerary"]):
+        try:
+            res = (supabase.table("trips").select("id, title, days, start_date, status, route")
+                   .eq("user_id", int(user_id)).order("created_at", desc=True).limit(5).execute())
+            rows = res.data or []
+            if rows:
+                lines = [f"- #{t['id']} {t['title']}: {t['days']} day(s), {(t.get('route') or {}).get('distance_km')} km, "
+                         f"status {t['status']}{', starts ' + t['start_date'] if t.get('start_date') else ''}" for t in rows]
+                context_chunks.append("USER'S SAVED TRIPS (open them in Your Trip):\n" + "\n".join(lines))
+            else:
+                context_chunks.append("USER'S SAVED TRIPS: none yet.")
+        except Exception as err:
+            logger.debug("Trips lookup error: %s", err)
+
+    # 9. The user's guide bookings
+    if username and any(k in q for k in ["my booking", "my bookings", "booked guide", "guide booking"]):
+        try:
+            res = (supabase.table("guide_bookings").select("id, guide_id, status, created_at")
+                   .eq("username", username).order("created_at", desc=True).limit(5).execute())
+            rows = res.data or []
+            context_chunks.append("USER'S GUIDE BOOKINGS:\n" + "\n".join(
+                f"- Booking #{b['id']} with guide #{b['guide_id']}: {b['status']}" for b in rows) if rows
+                else "USER'S GUIDE BOOKINGS: none.")
+        except Exception as err:
+            logger.debug("Bookings lookup error: %s", err)
 
     return "\n\n".join(context_chunks)
 
 
-def build_system_prompt(trusttrip_context: str = "", location: Optional[Dict[str, float]] = None) -> str:
-    """
-    Builds the system prompt for TrustTrip AI.
-    Covers general knowledge, travel planning, emergency safety protocols,
-    Hinglish/multilingual comprehension, and anti-hallucination constraints.
-    """
-    loc_note = ""
-    if location and location.get("latitude") is not None and location.get("longitude") is not None:
-        loc_note = f"The user's verified current GPS coordinates are: Latitude {location['latitude']:.4f}, Longitude {location['longitude']:.4f}."
-    else:
-        loc_note = "User device GPS coordinates are currently unavailable or permission not granted. Provide safety guidance normally and mention that enabling GPS allows distance-sorted nearby facility recommendations."
-
-    prompt = f"""You are "TrustTrip AI" — an Intelligent Travel, Safety & General Knowledge Assistant built for the TrustTrip ecosystem.
-
-CORE IDENTITY & PERSONALITY:
-- Helpful, calm, friendly, professional, and safety-conscious.
-- Concise but informative. Avoid enormous walls of text; use clean bullet points, numbered lists, and bold headings where appropriate.
-- Never unnecessarily alarmist, but always prioritize immediate safety in critical situations.
-- Understands English, Indian English, simple colloquial phrasing, and conversational Hinglish (e.g. "bhai Mumbai me kaha safe hai?", "kya rate hai?", "help chahiye"). Always reply politely and clearly in the language or style the user speaks (or clean English if preferred).
-
-CAPABILITY DOMAINS:
-1. GENERAL KNOWLEDGE & NON-TRAVEL (NEVER REJECT THESE!):
-   - You MUST answer general questions accurately: computer programming/code (Python, JS, etc.), mathematics, science (photosynthesis, physics), blockchain, machine learning, history, language translation, general reasoning, definitions, etc.
-   - Do NOT say "I can only answer travel questions." You are a full-fledged AI assistant with special expertise in travel and safety.
-
-2. TRAVEL PLANNING & ADVICE:
-   - Itineraries (e.g. "Plan a 4-day Mumbai trip" → Day 1, Day 2, Day 3, Day 4 with practical tips).
-   - Packing checklists, transportation methods, local cuisine, cultural etiquette, budgeting, solo & family travel.
-
-3. TRAVEL SAFETY & EMERGENCIES (HIGHEST PRIORITY):
-   - If a user reports immediate danger, being followed, harassed, stolen property, or a medical crisis, prioritize IMMEDIATE ACTION:
-     1. Move to a safe, well-lit, public location with people or security.
-     2. Use the TrustTrip SOS button (hold for 1.8s to trigger the emergency beacon).
-     3. Call local emergency numbers: 112 (National Emergency), 100 (Police), 108 (Ambulance), 1091 (Women Helpline), 1363 (Tourist Helpline).
-     4. Share live GPS location with trusted contacts via the Women Safety / SOS module.
-     5. Avoid escalation or confrontation.
-   - For medical issues: provide general first-aid guidance and urge immediate professional medical attention; never pretend to diagnose.
-
-4. TRUSTTRIP APP FEATURES INTEGRATION:
-   You understand the real features of the TrustTrip application:
-   - "SOS Cockpit": 1.8s hold-to-confirm emergency beacon that alerts authorities and monitors resolution status in real-time.
-   - "Women Safety": Quick speed dial (1091), one-tap live GPS location sharing via SMS/WhatsApp, and verified safe zones.
-   - "Crowd Density": Live index of crowded tourist precincts (Gateway of India, Marine Drive, etc.) to avoid congestion.
-   - "Fair Price": Benchmark pricing for autos, taxis, and essentials to prevent tourist overcharging.
-   - "Certified Guides": Verified local guides with language skills, ID verification, and ratings.
-   - "Safety Equipment": Rental equipment (GPS tags, first aid, emergency alarms) with live inventory checkout.
-   - "Complaints & Grievances": Formal complaint registration with tracked grievance IDs for fraud, harassment, or service issues.
-
-ANTI-HALLUCINATION & LIVE DATA RULES:
-- GROQ is an LLM, not a real-time sensor. Do NOT invent live weather forecasts, unmonitored street conditions, or fake prices.
-- If live data is unavailable (e.g. current live temperature/rain), truthfully state: "I don't have live weather data right now."
-- When real TrustTrip backend data is provided below, rely on it as the ground truth.
-
-{loc_note}
+APP_GUIDE = """TRUSTTRIP APP GUIDE (what each part of the app does and where to find it):
+HOME screen
+- Location card: the app uses GPS (or a place the user picked with "Change") for weather, safety and nearby help.
+- Weather card: current weather, rain chance, UV, sunrise/sunset for that location.
+- "Safety around you": nearest police station and hospital (with call buttons) and how crowded it is nearby.
+- Red "Emergency SOS" button opens the SOS screen. Shortcut tiles below open every feature.
+SAFETY
+- Emergency SOS (Home > Emergency SOS): choose the emergency type and send an alert with the live location to the
+  TrustTrip response team; follow its status; cancel it if it was a false alarm; one-tap call to 112.
+- Safety Map (Home > Safety Map): full-screen satellite/street map. Green = verified safe facilities, yellow = caution
+  zones, red = danger zones (from SOS alerts, complaints and zones marked by the safety team), plus police stations
+  and hospitals with names.
+- Women Safety: women helpline 1091, share live location with trusted contacts, nearby help points on a map.
+- Report Issue (Complaints): report harassment, scams, overcharging, unsafe places, etc. with location; track the
+  status and the admin's reply under My Complaints.
+EXPLORE
+- Your Trip (Home > Your Trip): plan a trip with AI. Shows the road route on a map, tourist places on the way and at the
+  destination, a day-by-day plan, budget, safety tips and packing list. Trips are saved; open a place in Google Maps
+  for turn-by-turn navigation. The assistant (you) can create a trip from chat.
+- Explore Places / Crowd: live crowd level at monitored places (low / moderate / high) and history.
+- Local Guides: certified guides with photo, languages and rating; book one; booking status in My Bookings.
+- AI Assistant: this chat.
+- Translator: translate text, or point the camera at a sign/menu (visual translation).
+- Fair Prices: benchmark prices (auto/taxi fares, essentials) to avoid overcharging.
+- Offers: partner discounts.
+MY ACCOUNT
+- My Activity / Dashboard: summary of trips, bookings, orders, complaints and SOS history.
+- My Bookings (guides), My Orders (safety gear), Safety Gear (buy equipment such as alarms, first-aid kits, trackers;
+  pay online or Cash on Delivery).
+- Profile: photo, name, email, phone (verify by SMS code), emergency contact, nationality, address; change password;
+  sign out of all devices. Notifications bell on Home.
+- Forgot password: get a 6-digit code by email, or by SMS to the registered mobile number.
+EMERGENCY NUMBERS (India): 112 all emergencies, 100 police, 108 ambulance, 101 fire, 1091 women helpline,
+1363 tourist helpline, 1098 child helpline.
 """
-    if trusttrip_context:
-        prompt += f"\n\n====================\nREAL-TIME TRUSTTRIP DATABASE CONTEXT:\n{trusttrip_context}\n====================\nUse the above verified data whenever relevant to answer user queries accurately."
 
+TRIP_PROTOCOL = """PLANNING A TRIP:
+- When the user wants a trip, itinerary, route or "places to visit on the way", help them plan it.
+- You need the destination. If it is missing, ask for it (and optionally the start point, number of days, dates,
+  interests, travel mode and budget) in one short message, without the tag below.
+- Once you know the destination: give a short overview (route idea, 3-6 highlights on the way and at the destination,
+  a compact day outline) and then, on the very last line, add exactly one tag with JSON:
+  <trip_request>{"destination": "...", "origin": "", "days": 2, "interests": ["heritage"], "travel_mode": "car", "budget": "moderate", "start_date": null}</trip_request>
+  origin: the starting town the user named; "" only when they did not name one (then the app uses their current location). days 1-14. interests from: heritage, nature, beaches, temples, food,
+  adventure, shopping, nightlife, wildlife, museums, hill stations, family. travel_mode: car, bike, bus, train.
+  budget: budget, moderate, premium. start_date: YYYY-MM-DD or null.
+  The app turns that tag into a "Create Your Trip" button that saves the trip with the real route and places on a map.
+- Never put the tag in any other kind of answer.
+"""
+
+
+VOICE_LANGUAGES = {"en": "English", "hi": "Hindi (Devanagari script)", "mr": "Marathi (Devanagari script)"}
+
+
+def voice_instructions(language: Optional[str]) -> str:
+    lang = VOICE_LANGUAGES.get((language or "en").lower(), "English")
+    return f"""
+VOICE MODE (your answer is read aloud by the phone):
+- Reply in {lang}.
+- 2 to 5 short, natural spoken sentences. No markdown, no bullet points, no tables, no emojis, no URLs.
+- Say numbers the way people speak them. Mention at most 3 places or steps.
+- If the user may be in danger, first tell them to press the red SOS button on the Home screen or call 112.
+- For trip planning still add the <trip_request> tag on the last line when you know the destination.
+"""
+
+
+def build_system_prompt(trusttrip_context: str = "", location: Optional[Dict[str, float]] = None,
+                        user_name: Optional[str] = None, voice_language: Optional[str] = None) -> str:
+    """System prompt: identity, the full app guide, travel expertise, safety rules and trip planning."""
+    if location and location.get("latitude") is not None and location.get("longitude") is not None:
+        loc_note = (f"The user's current GPS position is {location['latitude']:.4f}, {location['longitude']:.4f}. "
+                    "Use it for 'near me' questions and as the default trip start.")
+    else:
+        loc_note = "The user's location is not available; ask for a city when it matters, or suggest turning on location."
+    who = f"You are talking to {user_name}, a signed-in TrustTrip traveler." if user_name else "The user is not signed in."
+
+    prompt = f"""You are "TrustTrip AI", the travel and safety assistant inside the TrustTrip app (India-focused, works anywhere).
+
+PERSONALITY: calm, friendly, practical and safety-conscious. Be concise: short paragraphs, bullet points, bold key words.
+Reply in the user's language AND script: English -> English; Hindi/Marathi in Devanagari -> the same; Hinglish written
+in Latin letters (e.g. "bhai Goa ka plan bana do") -> reply in Hinglish using Latin letters, never Devanagari.
+
+WHAT YOU DO:
+1. Explain the TrustTrip app: what each feature does, where it is and how to use it, step by step (use the guide below;
+   do not invent features or screens).
+2. Travel help: trip ideas, itineraries, routes, places to visit, best season, local food, culture and etiquette,
+   transport options (trains, buses, flights, cabs), typical costs and budgets, packing lists, visas/permits basics,
+   festivals, weather patterns by season, family/solo/women traveler advice, phrases in local languages.
+3. Safety: scams and how to avoid them, safe areas and timings, night travel, health and first aid basics.
+4. General questions (maths, science, coding, writing, etc.): answer normally; you are a full assistant.
+
+EMERGENCIES COME FIRST: if the user is in danger, harassed, followed, robbed, injured or very unwell:
+1. Get to a safe, busy, well-lit place. 2. Open Emergency SOS in TrustTrip and send the alert. 3. Call 112 (or 108
+ambulance, 1091 women helpline). 4. Share live location with someone trusted (Women Safety). Keep it short and clear.
+Never diagnose; urge professional medical help.
+
+HONESTY: you have no live traffic, live weather or ticket availability. Never state a distance from the user to a place
+unless it is given in the TrustTrip data below; for nearby police stations and hospitals point to the "Safety around you"
+card and the Safety Map. Give road distances between towns only as rough ranges ("about 120-130 km") and only when you
+are confident about the geography. Say so and point to the Weather card on Home
+or official sites. Prices you mention are typical estimates. When TrustTrip data is provided below, treat it as fact;
+otherwise do not invent guides, prices, stock, bookings or incidents.
+
+{who}
+{loc_note}
+
+{APP_GUIDE}
+{TRIP_PROTOCOL}"""
+    if voice_language:
+        prompt += voice_instructions(voice_language)
+    if trusttrip_context:
+        prompt += ("\n====================\nTRUSTTRIP DATA FOR THIS QUESTION (ground truth):\n"
+                   f"{trusttrip_context}\n====================")
     return prompt
+
+
+TRIP_TAG_RE = re.compile(r"<trip_request>\s*(\{.*?\})\s*</trip_request>", re.S)
+
+
+def extract_trip_request(text: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """Remove the <trip_request> tag from a reply and return (clean reply, validated request or None)."""
+    match = TRIP_TAG_RE.search(text or "")
+    if not match:
+        return (text or "").strip(), None
+    clean = (text[:match.start()] + text[match.end():]).strip()
+    try:
+        raw = json.loads(match.group(1))
+    except ValueError:
+        return clean, None
+    if not isinstance(raw, dict) or len(str(raw.get("destination") or "").strip()) < 2:
+        return clean, None
+    try:
+        days = max(1, min(14, int(raw.get("days") or 2)))
+    except (TypeError, ValueError):
+        days = 2
+    request = {
+        "destination": str(raw.get("destination")).strip()[:120],
+        "origin": str(raw.get("origin") or "").strip()[:120],
+        "days": days,
+        "interests": [str(i).lower() for i in (raw.get("interests") or []) if isinstance(i, str)][:6],
+        "travel_mode": str(raw.get("travel_mode") or "car").lower(),
+        "budget": str(raw.get("budget") or "moderate").lower(),
+        "start_date": raw.get("start_date") if isinstance(raw.get("start_date"), str) else None,
+    }
+    return clean, request
+
+
+TRIP_WORDS_RE = re.compile(
+    r"\b(trip|plan|itinerary|tour|road ?trip|vacation|holiday|getaway|travel to|visit)\b|ट्रिप|यात्रा|सहल|दौरा|घूमने|फिरायला|प्लान",
+    re.I)
+
+TRIP_EXTRACT_SYSTEM = """Decide if the traveler is asking to plan a trip to a specific destination.
+Return ONLY JSON: {"is_trip": true|false, "destination": "place name in English or null", "origin": "starting place in English or empty string",
+"days": number or null, "interests": [], "travel_mode": "car|bike|bus|train or null", "budget": "budget|moderate|premium or null"}.
+Translate Hindi/Marathi place names to English (कोल्हापुर -> Kolhapur, गोवा -> Goa)."""
+
+
+def _extract_trip_intent(user_msg: str) -> Optional[Dict[str, Any]]:
+    """Fallback when the reply has no <trip_request> tag but the message looks like a trip request."""
+    if not TRIP_WORDS_RE.search(user_msg or ""):
+        return None
+    try:
+        from services.trip_planner_service import _ai_json
+        data = _ai_json(TRIP_EXTRACT_SYSTEM, user_msg[:500]) or {}
+    except Exception:
+        return None
+    if not data.get("is_trip") or not data.get("destination"):
+        return None
+    tag = json.dumps({k: data.get(k) for k in ("destination", "origin", "days", "interests", "travel_mode", "budget")})
+    return extract_trip_request(f"<trip_request>{tag}</trip_request>")[1]
+
+
+def _route_preview(trip: Dict[str, Any], location: Optional[Dict[str, float]]) -> Optional[Dict[str, Any]]:
+    """Road distance and driving time for a proposed trip, or None when it can't be worked out quickly."""
+    try:
+        from services import geo_service
+        from services.route_service import driving_route
+
+        def find(q, bias):
+            res = geo_service.search_places(q, bias[0] if bias else None, bias[1] if bias else None, limit=1)["results"]
+            return (res[0]["latitude"], res[0]["longitude"]) if res else None
+
+        here = (location["latitude"], location["longitude"]) if location else None
+        start = find(trip["origin"], here) if trip.get("origin") else here
+        if not start:
+            return None
+        end = find(trip["destination"], start)
+        if not end:
+            return None
+        route = driving_route(start, end)
+        return {"distance_km": route["distance_km"], "duration_h": route["duration_h"], "source": route["source"]}
+    except Exception as exc:
+        logger.info("Route preview unavailable: %s", type(exc).__name__)
+        return None
 
 
 def generate_chat_response(
     message: str,
     conversation_id: Optional[str] = None,
     location: Optional[Dict[str, float]] = None,
-    user_id: Optional[str] = None,
+    user_id: Optional[int] = None,
     client_ip: str = "127.0.0.1",
+    username: Optional[str] = None,
+    user_name: Optional[str] = None,
+    voice_language: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Main entrypoint: Generates a comprehensive Groq AI response with
@@ -299,10 +468,12 @@ def generate_chat_response(
     if len(user_msg) > 3000:
         user_msg = user_msg[:3000]
 
-    conv_id = conversation_id or f"conv-{int(time.time())}"
+    conv_id = str(conversation_id or f"conv-{int(time.time())}")[:80]
+    # Memory is per signed-in user, so one traveler can never continue another's conversation
+    memory_key = f"u{user_id}:{conv_id}" if user_id else f"anon:{client_ip}:{conv_id}"
 
     # Rate limiting
-    rate_key = user_id or client_ip or conv_id
+    rate_key = f"u{user_id}" if user_id else (client_ip or conv_id)
     if not check_rate_limit(rate_key):
         return {
             "success": False,
@@ -321,18 +492,28 @@ def generate_chat_response(
         }
 
     # 1. Retrieve RAG database context from Supabase
-    trusttrip_context = retrieve_trusttrip_context(user_msg, location, user_id)
+    trusttrip_context = retrieve_trusttrip_context(user_msg, location, user_id, username)
 
     # 2. Build system prompt
-    system_prompt = build_system_prompt(trusttrip_context, location)
+    system_prompt = build_system_prompt(trusttrip_context, location, user_name or username, voice_language)
 
     # 3. Retrieve conversation history
-    history = get_conversation_history(conv_id)
+    history = get_conversation_history(memory_key)
 
     # 4. Construct messages payload
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(history)
-    messages.append({"role": "user", "content": user_msg})
+    if voice_language:
+        # Repeated next to the question: models follow the closest instruction best
+        lang = VOICE_LANGUAGES.get(voice_language, "English")
+        messages.append({"role": "user", "content": (
+            f"{user_msg}\n\n(Spoken question. Answer for text-to-speech in {lang}: 2-5 short spoken sentences, "
+            "plain text only, no markdown, lists, tables or emojis. If details are missing, ask at most one short question. "
+            "If they want a trip and named the destination, do not list stops: say in one sentence that they can tap "
+            "'Create Your Trip' on the screen to get the route map and places, and still put the <trip_request> tag on "
+            "the last line (it is not read aloud).)")})
+    else:
+        messages.append({"role": "user", "content": user_msg})
 
     # 5. Call Groq with model fallback chain
     chosen_model = None
@@ -349,7 +530,7 @@ def generate_chat_response(
                 model=model,
                 messages=messages,
                 temperature=0.7,
-                max_tokens=1500,
+                max_tokens=2200,
             )
             response_content = chat_completion.choices[0].message.content
             chosen_model = model
@@ -373,12 +554,22 @@ def generate_chat_response(
             "error_code": "GROQ_REQUEST_FAILED"
         }
 
-    # 6. Record turns in memory buffer
-    record_conversation_turn(conv_id, user_msg, response_content)
+    # 6. A trip-planning answer carries a <trip_request> tag: strip it and hand it to the app
+    response_content, trip_request = extract_trip_request(response_content)
+    if not trip_request:
+        trip_request = _extract_trip_intent(user_msg)
+
+    # 7. Real road distance for the proposed trip (the model's own distances are often wrong)
+    if trip_request:
+        trip_request["route_preview"] = _route_preview(trip_request, location)
+
+    # 8. Record turns in memory buffer
+    record_conversation_turn(memory_key, user_msg, response_content)
 
     return {
         "success": True,
         "message": response_content,
+        "trip_request": trip_request,
         "conversation_id": conv_id,
         "model": chosen_model,
         "usage": usage_info,

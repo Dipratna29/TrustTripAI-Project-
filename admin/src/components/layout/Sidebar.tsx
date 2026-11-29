@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   CalendarCheck,
   MapPinned,
+  LocateFixed,
   FileText,
   Settings,
   LogOut,
@@ -124,6 +125,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           <NavLink to="/users" className={navLinkClass} onClick={onClose}>
             <Users className="w-4 h-4" />
             <span>Users</span>
+          </NavLink>
+
+          <NavLink to="/user-map" className={navLinkClass} onClick={onClose}>
+            <LocateFixed className="w-4 h-4 text-brand-600" />
+            <span>User Map</span>
           </NavLink>
 
           <NavLink to="/security" className={navLinkClass} onClick={onClose}>

@@ -1,6 +1,8 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import React, { useRef, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Animated, Easing } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Circle } from "react-native-svg";
+import * as Haptics from "expo-haptics";
 import AppIcon, { IconName } from "./AppIcon";
 import { colors, radius, shadows } from "../../theme";
 
@@ -23,7 +25,7 @@ interface TabItem {
 const TABS: TabItem[] = [
   { key: "Home", label: "Home", iconActive: "home", iconInactive: "home-outline", screen: "Home" },
   { key: "Guide", label: "Explore", iconActive: "compass", iconInactive: "compass-outline", screen: "Guide" },
-  { key: "SOS", label: "SOS", iconActive: "alert-circle", iconInactive: "alert-circle-outline", screen: "SOS", isCenter: true },
+  { key: "SOS", label: "AI", iconActive: "sparkles", iconInactive: "sparkles-outline", screen: "VoiceAssistant", isCenter: true },
   { key: "Activity", label: "Activity", iconActive: "document-text", iconInactive: "document-text-outline", screen: "Dashboard" },
   { key: "Profile", label: "Profile", iconActive: "person", iconInactive: "person-outline", screen: "Profile" },
 ];
@@ -46,19 +48,7 @@ export default function CustomBottomNav({ activeTab, navigation }: CustomBottomN
             (tab.key === "MyComplaints" && activeTab === "Activity");
 
           if (tab.isCenter) {
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                activeOpacity={0.85}
-                onPress={() => handleTabPress(tab)}
-                style={styles.centerButtonOuter}
-              >
-                <View style={styles.centerButtonInner}>
-                  <AppIcon name="alert-circle" size={24} color={colors.white} />
-                  <Text style={styles.centerLabel}>SOS</Text>
-                </View>
-              </TouchableOpacity>
-            );
+            return <HoldToTalkButton key={tab.key} onActivate={() => navigation.navigate("VoiceAssistant", { autoStart: true })} />;
           }
 
           return (
@@ -93,7 +83,113 @@ export default function CustomBottomNav({ activeTab, navigation }: CustomBottomN
   );
 }
 
+const HOLD_MS = 5000;
+const SIZE = 64;
+const STROKE = 4;
+const R = (SIZE - STROKE) / 2;
+const CIRC = 2 * Math.PI * R;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/** Hold for 5 seconds to open the voice assistant; a ring fills while holding. A short tap shows how. */
+function HoldToTalkButton({ onActivate }: { onActivate: () => void }) {
+  const progress = useRef(new Animated.Value(0)).current;
+  const anim = useRef<Animated.CompositeAnimation | null>(null);
+  const pressedAt = useRef(0);
+  const [holding, setHolding] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(5);
+  const [hint, setHint] = useState(false);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const onPressIn = () => {
+    pressedAt.current = Date.now();
+    setHolding(true);
+    setHint(false);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const id = progress.addListener(({ value }) => setSecondsLeft(Math.max(1, Math.ceil(5 - value * 5))));
+    anim.current = Animated.timing(progress, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false });
+    anim.current.start(({ finished }) => {
+      progress.removeListener(id);
+      if (finished) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setHolding(false);
+        progress.setValue(0);
+        onActivate();
+      }
+    });
+  };
+
+  const onPressOut = () => {
+    if (!holding) return;
+    anim.current?.stop();
+    setHolding(false);
+    Animated.timing(progress, { toValue: 0, duration: 180, useNativeDriver: false }).start();
+    if (Date.now() - pressedAt.current < 4900) {
+      setHint(true);
+      if (hintTimer.current) clearTimeout(hintTimer.current);
+      hintTimer.current = setTimeout(() => setHint(false), 2600);
+    }
+  };
+
+  const dashoffset = progress.interpolate({ inputRange: [0, 1], outputRange: [CIRC, 0] });
+
+  return (
+    <View style={styles.centerWrap}>
+      {hint ? (
+        <View style={styles.hintBubble} pointerEvents="none">
+          <Text style={styles.hintText}>Hold for 5 seconds to talk to TrustTrip AI</Text>
+        </View>
+      ) : null}
+      <Pressable
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        style={styles.centerButtonOuter}
+        accessibilityRole="button"
+        accessibilityLabel="TrustTrip AI voice assistant. Hold for 5 seconds to talk."
+        accessibilityActions={[{ name: "activate", label: "Talk to TrustTrip AI" }]}
+        onAccessibilityAction={(e) => e.nativeEvent.actionName === "activate" && onActivate()}
+      >
+        <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke="rgba(255,255,255,0.9)" strokeWidth={STROKE} fill="none" />
+          <AnimatedCircle
+            cx={SIZE / 2}
+            cy={SIZE / 2}
+            r={R}
+            stroke="#22D3EE"
+            strokeWidth={STROKE}
+            fill="none"
+            strokeDasharray={`${CIRC} ${CIRC}`}
+            strokeDashoffset={dashoffset}
+            strokeLinecap="round"
+            transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
+          />
+        </Svg>
+        <View style={[styles.centerButtonInner, holding && styles.centerHolding]}>
+          {holding ? (
+            <Text style={styles.countdown}>{secondsLeft}</Text>
+          ) : (
+            <AppIcon name="sparkles" size={22} color={colors.white} />
+          )}
+          <Text style={styles.centerLabel}>{holding ? "HOLD" : "AI"}</Text>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  centerWrap: { alignItems: "center", justifyContent: "center" },
+  hintBubble: {
+    position: "absolute",
+    bottom: 66,
+    width: 210,
+    backgroundColor: "#0F172A",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  hintText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", textAlign: "center" },
+  centerHolding: { backgroundColor: "#2563EB" },
+  countdown: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", lineHeight: 22 },
   outerContainer: {
     paddingHorizontal: 16,
     paddingTop: 4,
@@ -143,9 +239,11 @@ const styles = StyleSheet.create({
   },
   centerButtonOuter: {
     top: -14,
+    width: SIZE,
+    height: SIZE,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: colors.danger,
+    shadowColor: "#0EA5E9",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
@@ -155,11 +253,9 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: colors.danger,
+    backgroundColor: "#0F766E",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 3,
-    borderColor: "#FFFFFF",
   },
   centerLabel: {
     color: colors.white,

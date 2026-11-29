@@ -39,6 +39,7 @@ const SECTIONS: { title: string; items: Shortcut[] }[] = [
   {
     title: "Explore",
     items: [
+      { label: "Your Trip", icon: "map", screen: "YourTrips", tint: "#2563EB" },
       { label: "Explore Places", icon: "compass", screen: "Crowd", tint: "#00C292" },
       { label: "Local Guides", icon: "people", screen: "Guide", tint: "#8B5CF6" },
       { label: "AI Assistant", icon: "chatbubble-ellipses", screen: "ChatBot", tint: "#3B82F6" },

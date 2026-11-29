@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleProp, StyleSheet, Text, View, ViewStyle } from 
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { buildLeafletHtml, MapPayload } from "./leafletHtml";
 
-export type { MapMarker, MapPayload } from "./leafletHtml";
+export type { MapMarker, MapPayload, MapRoute } from "./leafletHtml";
 
 export type LeafletMapHandle = {
   /** Re-center on payload.center (or fit all markers when fitToMarkers is set). */

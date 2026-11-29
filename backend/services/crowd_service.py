@@ -50,23 +50,10 @@ def get_locations_with_counts():
     cutoff_dt = datetime.now(timezone.utc) - timedelta(minutes=interval)
     cutoff_iso = cutoff_dt.isoformat()
 
-    # Fetch recent user locations to aggregate active users per location
-    seen_res = (
-        supabase.table("user_locations")
-        .select("user_id, location_id")
-        .gte("seen_at", cutoff_iso)
-        .execute()
-    )
-
-    # Group distinct user_ids by location_id
-    users_by_loc = {}
-    for entry in seen_res.data or []:
-        loc_id = entry.get("location_id")
-        uid = entry.get("user_id")
-        if loc_id is not None and uid is not None:
-            if loc_id not in users_by_loc:
-                users_by_loc[loc_id] = set()
-            users_by_loc[loc_id].add(uid)
+    # A user counts in every active zone that contains their latest GPS position seen within the
+    # interval (check-ins and GPS location saves), so overlapping zones and new zones count correctly.
+    from services.user_presence_service import recent_positions, zone_occupants
+    users_by_loc = {k: set(v) for k, v in zone_occupants(recent_positions(supabase, cutoff_dt), locations).items()}
 
     results = []
     for loc in locations:
@@ -137,17 +124,10 @@ def record_user_location(user_id, lat, lon):
     # If matched, create crowd snapshot
     if matched_location:
         interval = get_update_interval_minutes()
-        cutoff_iso = (datetime.now(timezone.utc) - timedelta(minutes=interval)).isoformat()
-
-        recent_res = (
-            supabase.table("user_locations")
-            .select("user_id")
-            .eq("location_id", matched_location_id)
-            .gte("seen_at", cutoff_iso)
-            .execute()
-        )
-        unique_users = {r["user_id"] for r in (recent_res.data or []) if r.get("user_id") is not None}
-        cnt = len(unique_users)
+        from services.user_presence_service import recent_positions, zone_occupants
+        cutoff_dt = datetime.now(timezone.utc) - timedelta(minutes=interval)
+        occupants = zone_occupants(recent_positions(supabase, cutoff_dt), [matched_location])
+        cnt = len(set(occupants.get(matched_location_id, [])))
         capacity = matched_location.get("capacity") or 1000
         occupancy = int(round((cnt / max(1, capacity)) * 100))
 

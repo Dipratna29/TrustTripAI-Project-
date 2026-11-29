@@ -6,6 +6,7 @@ Dedicated endpoints for general & travel safety chat, status, and session cleari
 import logging
 from flask import Blueprint, request, jsonify
 from services.ai_service import generate_chat_response, clear_conversation, _get_groq_client
+from services.auth_tokens import current_session
 from config import Config
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,11 @@ def chat():
     message = data.get("message", "")
     conversation_id = data.get("conversation_id")
     location = data.get("location")
-    user_id = data.get("user_id") or request.headers.get("X-User-Id")
+    # Identity comes only from the session token; a user_id in the body is ignored so nobody can
+    # read another traveler's complaints, SOS alerts or trips through the assistant.
+    session = current_session()
+    user_id = int(session["user_id"]) if session else None
+    username = str(session["username"]) if session else None
 
     client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "127.0.0.1").split(",")[0].strip()
 
@@ -70,6 +75,10 @@ def chat():
             location=valid_location,
             user_id=user_id,
             client_ip=client_ip,
+            username=username,
+            user_name=str(data.get("user_name") or "")[:60] or None,
+            # Voice assistant: short spoken answers in the chosen language (en / hi / mr)
+            voice_language=(str(data.get("voice_language") or "en").lower()[:2]) if data.get("voice") else None,
         )
 
         status_code = 200 if result.get("success") else (
@@ -96,7 +105,10 @@ def clear():
     data = request.get_json(silent=True) or {}
     conversation_id = data.get("conversation_id")
     if conversation_id:
-        clear_conversation(conversation_id)
+        session = current_session()
+        client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "127.0.0.1").split(",")[0].strip()
+        conv = str(conversation_id)[:80]
+        clear_conversation(f"u{session['user_id']}:{conv}" if session else f"anon:{client_ip}:{conv}")
         return jsonify({"success": True, "message": "Conversation history cleared."}), 200
     return jsonify({"success": False, "message": "conversation_id required."}), 400
 

@@ -66,6 +66,8 @@ const STORAGE_LAST_GPS_KEY = '@trusttrip_last_gps_location';
 const GPS_REFRESH_AFTER_MS = 15 * 60 * 1000;
 const SERVER_SAVE_MIN_MOVE_M = 500;
 const SERVER_SAVE_MIN_INTERVAL_MS = 30 * 60 * 1000;
+const CHECK_IN_EVERY_MS = 10 * 60 * 1000; // crowd check-in while the app is open
+const CHECK_IN_MIN_GAP_MS = 2 * 60 * 1000;
 
 const LocationContext = createContext<LocationContextValue | undefined>(undefined);
 
@@ -343,6 +345,41 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
       clearInterval(timer);
     };
   }, [unresolvedKey, saveToServer]);
+
+  // Crowd check-in: while the app is open and on GPS, report the position every few minutes so
+  // crowd zones and the safety team see who is where. Never prompts for permission.
+  const lastCheckIn = useRef(0);
+  const checkIn = useCallback(async () => {
+    if (!isAuthenticated || isManualRef.current || Date.now() - lastCheckIn.current < CHECK_IN_MIN_GAP_MS) return;
+    try {
+      if ((await locationService.getLocationPermissionState()) !== 'granted') return;
+      const fix = (await locationService.getLastKnownLocation(5 * 60 * 1000)) || (await locationService.getCurrentLocation());
+      if (!fix) return;
+      lastCheckIn.current = Date.now();
+      await api.post(
+        '/crowd/location-update',
+        { latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy ?? null },
+        { timeout: 15000 }
+      );
+    } catch (err) {
+      console.log('[LocationContext] crowd check-in failed (will retry later):', err);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    checkIn();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') checkIn();
+    }, CHECK_IN_EVERY_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkIn();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [isAuthenticated, checkIn]);
 
   // Back in the foreground with an old GPS fix: refresh once (no permission prompt)
   useEffect(() => {

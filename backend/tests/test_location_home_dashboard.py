@@ -136,11 +136,15 @@ class GeocodingTests(Base):
 class PreferenceTests(Base):
     def setUp(self):
         super().setUp()
-        self.db = FakeSupabase({"user_location_preferences": []})
+        self.db = FakeSupabase({"user_location_preferences": [], "user_locations": [], "geo_locations": [],
+                                "crowd_settings": [], "crowd_snapshots": []})
         self.p = patch("services.location_preference_service.get_supabase", return_value=self.db)
         self.p.start()
+        self.crowd = patch("services.crowd_service.get_supabase", return_value=self.db)
+        self.crowd.start()
 
     def tearDown(self):
+        self.crowd.stop()
         self.p.stop()
         super().tearDown()
 
@@ -164,6 +168,11 @@ class PreferenceTests(Base):
         self.put(self.h1, source="gps", latitude=16.691234, longitude=74.460567, accuracy_m=8.4)
         row = self.db.tables["user_location_preferences"][0]
         self.assertEqual((row["latitude"], row["longitude"], row["accuracy_m"]), (16.691, 74.461, 8.4))
+        # A GPS fix is also a crowd check-in (precise, for zone presence); a manual pick is not
+        check_in = self.db.tables["user_locations"][0]
+        self.assertEqual((check_in["user_id"], check_in["latitude"], check_in["longitude"]), (1, 16.691234, 74.460567))
+        self.put(self.h1)  # manual
+        self.assertEqual(len(self.db.tables["user_locations"]), 1)
 
     def test_validation(self):
         for bad in ({"source": "wifi"}, {"latitude": 95}, {"longitude": "x"}, {"latitude": 0, "longitude": 0}, {"name": "  "}):
