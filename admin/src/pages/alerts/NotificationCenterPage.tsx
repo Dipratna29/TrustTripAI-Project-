@@ -218,7 +218,7 @@ export const NotificationCenterPage: React.FC = () => {
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
               category === t.key
                 ? 'bg-brand-600 text-white border-brand-600'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                : 'glass-card text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
             {t.icon}
@@ -228,7 +228,7 @@ export const NotificationCenterPage: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 glass-card border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
         <label className="text-xs font-semibold text-slate-500">
           Status
           <select
@@ -288,7 +288,7 @@ export const NotificationCenterPage: React.FC = () => {
                 key={e.id}
                 className={`flex gap-4 p-4 rounded-2xl border transition-colors ${
                   e.is_read
-                    ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                    ? 'glass-card border-slate-200 dark:border-slate-800'
                     : 'bg-brand-50/60 dark:bg-brand-950/20 border-brand-200 dark:border-brand-800/60'
                 }`}
               >

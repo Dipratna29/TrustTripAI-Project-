@@ -2,51 +2,116 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * TrustTrip admin — lavender glass theme (matches the mobile app).
+ * Canvas: light lavender with soft purple / blue light orbs (fixed, so cards scroll over them).
+ * Cards: frosted translucent white with a hairline white border and a soft purple shadow.
+ */
 @layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
-    @apply bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100 font-sans;
+    @apply text-slate-900 dark:text-slate-100 font-sans;
+    background-color: #f6f6fc;
+    background-image:
+      radial-gradient(38rem 38rem at 92% -8%, rgba(155, 140, 255, 0.38), transparent 60%),
+      radial-gradient(34rem 34rem at -6% 46%, rgba(143, 178, 255, 0.32), transparent 62%),
+      radial-gradient(30rem 30rem at 78% 108%, rgba(199, 184, 255, 0.34), transparent 60%);
+    background-attachment: fixed;
+  }
+  .dark body {
+    background-color: #0c0a22;
+    background-image:
+      radial-gradient(38rem 38rem at 92% -8%, rgba(105, 87, 245, 0.28), transparent 60%),
+      radial-gradient(34rem 34rem at -6% 46%, rgba(91, 141, 239, 0.18), transparent 62%),
+      radial-gradient(30rem 30rem at 78% 108%, rgba(142, 128, 255, 0.18), transparent 60%);
+  }
+  :focus-visible {
+    outline: none;
+  }
+  ::selection {
+    background: rgba(105, 87, 245, 0.22);
   }
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer components {
+  /* Frosted glass card (replaces the old solid white card surface) */
+  .glass-card {
+    background: rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border-color: rgba(255, 255, 255, 0.75) !important;
+  }
+  .dark .glass-card {
+    background: rgba(30, 26, 69, 0.62);
+    border-color: rgba(142, 128, 255, 0.16) !important;
+  }
+
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.78);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+  }
+  .dark .glass-panel {
+    background: rgba(22, 19, 58, 0.78);
+    border: 1px solid rgba(142, 128, 255, 0.14);
+  }
+
+  /* Primary action: purple -> blue pill with a soft glow */
+  .btn-gradient {
+    background-image: linear-gradient(135deg, #6957f5 0%, #5b8def 100%);
+    box-shadow: 0 10px 26px -10px rgba(105, 87, 245, 0.6);
+  }
+  .btn-gradient:hover {
+    background-image: linear-gradient(135deg, #5f4df0 0%, #4f80e6 100%);
+    box-shadow: 0 14px 30px -10px rgba(105, 87, 245, 0.7);
+  }
 }
 
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.4);
+  background: rgba(105, 87, 245, 0.22);
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(156, 163, 175, 0.7);
-}
-
-/* Custom Glassmorphism & Animations */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-}
-
-.dark .glass-panel {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(30, 41, 59, 0.8);
+  background: rgba(105, 87, 245, 0.4);
+  background-clip: padding-box;
 }
 
 @keyframes pulse-subtle {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.85; transform: scale(1.02); }
 }
-
 .animate-pulse-subtle {
   animation: pulse-subtle 2s infinite ease-in-out;
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-rise-in {
+  animation: rise-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-subtle,
+  .animate-rise-in {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -52,7 +52,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`relative p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm transition-all duration-200 hover:shadow-md ${
+      className={`relative p-5 rounded-2xl glass-card border border-slate-200 dark:border-slate-800 shadow-sm transition-all duration-200 hover:shadow-md ${
         onClick ? 'cursor-pointer hover:border-brand-500/40' : ''
       }`}
     >

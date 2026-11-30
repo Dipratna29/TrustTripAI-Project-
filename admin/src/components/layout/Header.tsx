@@ -16,7 +16,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { unread, criticalUnread } = useAdminEvents();
 
   return (
-    <header className="h-16 px-4 sm:px-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 z-30">
+    <header className="h-16 px-4 sm:px-6 glass-panel !border-x-0 !border-t-0 flex items-center justify-between sticky top-0 z-30">
       {/* Left side: Hamburger & Title */}
       <div className="flex items-center gap-3">
         <button

@@ -59,7 +59,7 @@ const PickerMap: React.FC<{ lat?: number; lon?: number; radius: number; onPick: 
     if (!m) return;
     circle.current?.remove();
     if (lat == null || lon == null || Number.isNaN(lat) || Number.isNaN(lon)) return;
-    circle.current = L.circle([lat, lon], { radius: radius || 500, color: '#00C292', weight: 2, fillOpacity: 0.2 }).addTo(m);
+    circle.current = L.circle([lat, lon], { radius: radius || 500, color: '#6957F5', weight: 2, fillOpacity: 0.2 }).addTo(m);
   }, [lat, lon, radius]);
   return <div ref={el} className="h-64 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 z-0" />;
 };
@@ -169,7 +169,7 @@ export const CrowdZonesPage: React.FC = () => {
         type={type}
         value={form[key]}
         onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-        className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 ${fieldErrors[key] ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`}
+        className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm glass-card text-slate-900 dark:text-slate-100 ${fieldErrors[key] ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`}
       />
       {fieldErrors[key] ? <span className="text-xs text-rose-600">{fieldErrors[key]}</span> : hint ? <span className="text-xs text-slate-400">{hint}</span> : null}
     </label>
@@ -202,7 +202,7 @@ export const CrowdZonesPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {zones.map((z) => (
-            <div key={z.location_id} className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div key={z.location_id} className="p-5 rounded-2xl glass-card border border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="font-extrabold text-slate-900 dark:text-slate-100 truncate">{z.location_name}</h3>
@@ -262,7 +262,7 @@ export const CrowdZonesPage: React.FC = () => {
           <label className="block">
             <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Status</span>
             <select value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
-              className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm glass-card text-slate-900 dark:text-slate-100">
               <option value="ACTIVE">Active (shown in the app)</option>
               <option value="INACTIVE">Inactive (hidden)</option>
             </select>

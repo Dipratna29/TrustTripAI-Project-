@@ -74,7 +74,7 @@ export const UserSecurityPanel: React.FC<{ userId: string }> = ({ userId }) => {
   };
 
   return (
-    <section className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+    <section className="p-5 rounded-2xl glass-card border border-slate-200 dark:border-slate-800 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 className="font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2"><ShieldCheck className="w-4 h-4" /> Sign-in & security</h2>
         {canWrite && data && (

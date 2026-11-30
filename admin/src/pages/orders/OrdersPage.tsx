@@ -95,13 +95,13 @@ export const OrdersPage: React.FC = () => {
         </div>
         <div className="flex gap-2 flex-wrap">
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm text-slate-800 dark:text-slate-100">
+            className="rounded-lg border border-slate-300 dark:border-slate-700 glass-card px-2 py-1.5 text-sm text-slate-800 dark:text-slate-100">
             {['ALL', 'Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'].map((s) => (
               <option key={s} value={s}>{s === 'ALL' ? 'All statuses' : s}</option>
             ))}
           </select>
           <select value={method} onChange={(e) => { setMethod(e.target.value); setPage(1); }}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm text-slate-800 dark:text-slate-100">
+            className="rounded-lg border border-slate-300 dark:border-slate-700 glass-card px-2 py-1.5 text-sm text-slate-800 dark:text-slate-100">
             <option value="ALL">All payments</option>
             <option value="COD">Cash on Delivery</option>
             <option value="RAZORPAY">Online</option>
@@ -117,7 +117,7 @@ export const OrdersPage: React.FC = () => {
       ) : orders.length === 0 ? (
         <EmptyState icon={<ShoppingBag className="w-10 h-10" />} title="No orders" description="Orders placed in the TrustTrip app will appear here." />
       ) : (
-        <div className="overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
+        <div className="overflow-x-auto glass-card border border-slate-200 dark:border-slate-800 rounded-2xl">
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase text-slate-400 border-b border-slate-100 dark:border-slate-800">
               <tr>
@@ -221,7 +221,7 @@ export const OrderDetailPage: React.FC = () => {
         <Badge variant={statusVariant(order.status)} size="md">{order.status}</Badge>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+      <div className="glass-card border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
         <Row label="Item" value={`${order.quantity} × ${order.item_name}${order.item_sku ? ` (${order.item_sku})` : ''}`} />
         <Row label="Total" value={formatCurrency(Number(order.total_price || 0))} />
         <Row label="Payment" value={`${methodLabel(order)}${order.payment_status ? ` · ${order.payment_status}` : ''}`} />
@@ -238,7 +238,7 @@ export const OrderDetailPage: React.FC = () => {
       </div>
 
       {canEdit && next.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+        <div className="glass-card border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Update status</h2>
           <div className="flex gap-2 flex-wrap">
             {next.map((s) => (

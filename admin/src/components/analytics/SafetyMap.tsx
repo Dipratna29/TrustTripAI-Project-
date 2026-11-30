@@ -18,7 +18,7 @@ const LAYERS: { key: LayerKey; label: string; color: string }[] = [
   { key: 'sos', label: 'SOS alerts', color: '#f43f5e' },
   { key: 'complaints', label: 'Complaints', color: '#f59e0b' },
   { key: 'facilities', label: 'Verified facilities', color: '#16a34a' },
-  { key: 'crowd', label: 'Crowd zones', color: '#3b82f6' },
+  { key: 'crowd', label: 'Crowd zones', color: '#5B8DEF' },
 ];
 
 const esc = (s: unknown) =>

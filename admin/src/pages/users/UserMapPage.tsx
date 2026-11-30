@@ -211,7 +211,7 @@ export const UserMapPage: React.FC = () => {
           { label: 'Chosen place only', value: s?.manual_only, tone: 'text-amber-600' },
           { label: 'No location yet', value: s?.without_location, tone: 'text-slate-400' },
         ].map((k) => (
-          <div key={k.label} className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div key={k.label} className="p-4 rounded-2xl glass-card border border-slate-200 dark:border-slate-800">
             <p className="text-xs font-semibold text-slate-500">{k.label}</p>
             {data ? <p className={`text-2xl font-black ${k.tone}`}>{k.value ?? 0}</p> : <Skeleton className="h-7 w-12 mt-1" />}
           </div>
@@ -223,7 +223,7 @@ export const UserMapPage: React.FC = () => {
           {chips.map((c) => (
             <button key={c.key} onClick={() => setFilter(c.key)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${filter === c.key
-                ? 'bg-brand-600 text-white border-brand-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}`}>
+                ? 'bg-brand-600 text-white border-brand-600' : 'glass-card text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}`}>
               {c.label}{c.count != null ? ` · ${c.count}` : ''}
             </button>
           ))}
@@ -250,7 +250,7 @@ export const UserMapPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col max-h-[560px]">
+        <div className="rounded-2xl glass-card border border-slate-200 dark:border-slate-800 flex flex-col max-h-[560px]">
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
             <Users className="w-4 h-4" /> {visible.length} traveler{visible.length === 1 ? '' : 's'}
           </div>

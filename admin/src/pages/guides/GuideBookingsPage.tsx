@@ -136,7 +136,7 @@ export const GuideBookingsPage: React.FC = () => {
         emptyDescription="Guide bookings from the app will appear here."
         filters={
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-            className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+            className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm glass-card text-slate-900 dark:text-slate-100">
             {STATUSES.map((s) => <option key={s} value={s}>{s === 'ALL' ? 'All statuses' : s}</option>)}
           </select>
         }

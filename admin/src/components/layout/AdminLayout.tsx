@@ -10,7 +10,7 @@ export const AdminLayout: React.FC = () => {
 
   return (
     <AdminEventsProvider>
-    <div className="min-h-screen bg-slate-50 dark:bg-navy-950 flex flex-col">
+    <div className="min-h-screen flex flex-col">
       {/* Realtime SOS Alert Beacon */}
       <SOSAlertBanner />
 

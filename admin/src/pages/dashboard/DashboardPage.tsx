@@ -31,23 +31,23 @@ interface Analytics {
 }
 
 const PERIODS = [7, 30, 90, 365];
-const PALETTE = ['#00C292', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
+const PALETTE = ['#6957F5', '#5B8DEF', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
 const STATUS_COLORS: Record<string, string> = {
-  pending: '#f59e0b', open: '#f59e0b', confirmed: '#3b82f6', in_progress: '#3b82f6', upcoming: '#3b82f6',
+  pending: '#f59e0b', open: '#f59e0b', confirmed: '#5B8DEF', in_progress: '#5B8DEF', upcoming: '#5B8DEF',
   completed: '#10b981', resolved: '#10b981', cancelled: '#94a3b8', rejected: '#ef4444',
   ACTIVE: '#e11d48', ACKNOWLEDGED: '#f59e0b', RESOLVED: '#10b981', CANCELLED: '#94a3b8',
 };
 const SERIES = [
   { key: 'registrations', label: 'Registrations', color: '#8b5cf6' },
-  { key: 'orders', label: 'Orders', color: '#3b82f6' },
-  { key: 'bookings', label: 'Guide bookings', color: '#00C292' },
+  { key: 'orders', label: 'Orders', color: '#5B8DEF' },
+  { key: 'bookings', label: 'Guide bookings', color: '#6957F5' },
   { key: 'complaints', label: 'Complaints', color: '#f59e0b' },
   { key: 'sos', label: 'SOS alerts', color: '#e11d48' },
 ];
 const pretty = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSos\b/, 'SOS');
 
 const Card: React.FC<{ title: string; subtitle?: string; action?: React.ReactNode; className?: string; children: React.ReactNode }> = ({ title, subtitle, action, className = '', children }) => (
-  <section className={`p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm ${className}`}>
+  <section className={`p-5 rounded-2xl glass-card border border-slate-200 dark:border-slate-800 shadow-sm ${className}`}>
     <div className="flex items-start justify-between gap-3 mb-4">
       <div>
         <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">{title}</h2>
@@ -72,7 +72,7 @@ const Kpi: React.FC<{
 }> = ({ title, value, icon: Icon, color, trend, upIsGood = true, spark, sparkKey, hint, to }) => {
   const good = trend == null ? null : trend === 0 ? null : (trend > 0) === upIsGood;
   const body = (
-    <div className="relative p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition overflow-hidden h-full">
+    <div className="relative p-4 rounded-2xl glass-card border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition overflow-hidden h-full">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{title}</p>
@@ -241,8 +241,8 @@ export const DashboardPage: React.FC = () => {
           {/* KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Kpi title="New travelers" value={fmt(k.new_users)} icon={UserPlus} color="#8b5cf6" trend={k.new_users_trend} spark={series} sparkKey="registrations" to="/users" />
-            <Kpi title="Revenue" value={formatCurrency(k.revenue || 0)} icon={IndianRupee} color="#00C292" trend={k.revenue_trend} spark={series} sparkKey="revenue" to="/payments" />
-            <Kpi title="Orders" value={fmt(k.orders)} icon={ShoppingBag} color="#3b82f6" trend={k.orders_trend} spark={series} sparkKey="orders" to="/orders"
+            <Kpi title="Revenue" value={formatCurrency(k.revenue || 0)} icon={IndianRupee} color="#6957F5" trend={k.revenue_trend} spark={series} sparkKey="revenue" to="/payments" />
+            <Kpi title="Orders" value={fmt(k.orders)} icon={ShoppingBag} color="#5B8DEF" trend={k.orders_trend} spark={series} sparkKey="orders" to="/orders"
               hint={k.avg_order_value ? `avg ${formatCurrency(k.avg_order_value)}` : undefined} />
             <Kpi title="SOS alerts" value={fmt(k.sos)} icon={AlertOctagon} color="#e11d48" trend={k.sos_trend} upIsGood={false} spark={series} sparkKey="sos" to="/sos" />
             <Kpi title="Complaints" value={fmt(k.complaints)} icon={MessageSquareWarning} color="#f59e0b" trend={k.complaints_trend} upIsGood={false} spark={series} sparkKey="complaints" to="/complaints"
@@ -293,15 +293,15 @@ export const DashboardPage: React.FC = () => {
                   <AreaChart data={series} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#00C292" stopOpacity={0.4} />
-                        <stop offset="100%" stopColor="#00C292" stopOpacity={0} />
+                        <stop offset="0%" stopColor="#6957F5" stopOpacity={0.4} />
+                        <stop offset="100%" stopColor="#6957F5" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} minTickGap={24} />
                     <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} />
                     <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => formatCurrency(Number(v))} />
-                    <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#00C292" strokeWidth={2.5} fill="url(#rev)" />
+                    <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#6957F5" strokeWidth={2.5} fill="url(#rev)" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -377,8 +377,8 @@ export const DashboardPage: React.FC = () => {
                       <YAxis yAxisId="q" orientation="right" allowDecimals={false} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                       <Tooltip contentStyle={tooltipStyle} formatter={(v: any, n: any) => (n === 'Revenue' ? formatCurrency(Number(v)) : v)} />
                       <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                      <Bar yAxisId="r" dataKey="revenue" name="Revenue" fill="#00C292" radius={[8, 8, 0, 0]} />
-                      <Bar yAxisId="q" dataKey="quantity" name="Units" fill="#3b82f6" radius={[8, 8, 0, 0]} />
+                      <Bar yAxisId="r" dataKey="revenue" name="Revenue" fill="#6957F5" radius={[8, 8, 0, 0]} />
+                      <Bar yAxisId="q" dataKey="quantity" name="Units" fill="#5B8DEF" radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

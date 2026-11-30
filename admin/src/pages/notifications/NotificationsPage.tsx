@@ -294,7 +294,7 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       {/* Broadcast Composer */}
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+      <div className="p-6 glass-card rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
         <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Send className="w-5 h-5 text-brand-600" />
           Send Traveler Notification
@@ -417,7 +417,7 @@ export const NotificationsPage: React.FC = () => {
                   placeholder="Search by name, username, phone, or ID..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full text-xs pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="w-full text-xs pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 glass-card text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -436,7 +436,7 @@ export const NotificationsPage: React.FC = () => {
                         className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between text-xs transition-all ${
                           isSelected
                             ? 'bg-brand-500 text-white font-bold'
-                            : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
+                            : 'glass-card hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
                         }`}
                       >
                         <div>
@@ -491,7 +491,7 @@ export const NotificationsPage: React.FC = () => {
                   placeholder="Filter travelers to select..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full text-xs pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="w-full text-xs pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 glass-card text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -510,7 +510,7 @@ export const NotificationsPage: React.FC = () => {
                         className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between text-xs transition-all ${
                           isSelected
                             ? 'bg-brand-50 dark:bg-brand-950/40 border border-brand-300 dark:border-brand-800'
-                            : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            : 'glass-card hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
                         <div className="flex items-center gap-2">

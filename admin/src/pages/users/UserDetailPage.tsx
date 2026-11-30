@@ -94,7 +94,7 @@ export const UserDetailPage: React.FC = () => {
       </Link>
 
       {/* User Header Profile Card */}
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="p-6 glass-card rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           {profile.profile_photo_url ? (
             <a href={profile.profile_photo_url} target="_blank" rel="noreferrer" title="Open full-size photo">
@@ -210,7 +210,7 @@ export const UserDetailPage: React.FC = () => {
       </div>
 
       {/* Tab Panels */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+      <div className="glass-card rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
         {/* Safety & SOS Tab */}
         {activeTab === 'safety' && (
           <div className="space-y-4">

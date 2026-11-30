@@ -82,7 +82,7 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {/* System Diagnostics Panel */}
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+      <div className="p-6 glass-card rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Activity className="w-5 h-5 text-emerald-600" />
@@ -128,7 +128,7 @@ export const SettingsPage: React.FC = () => {
       {/* Settings Form */}
       <form onSubmit={handleSave} className="space-y-6">
         {/* General Settings */}
-        <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 glass-card rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
             General Support & Branding
           </h3>
@@ -173,7 +173,7 @@ export const SettingsPage: React.FC = () => {
         </div>
 
         {/* Security & Inventory Configuration */}
-        <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 glass-card rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
             Security & Inventory Defaults
           </h3>

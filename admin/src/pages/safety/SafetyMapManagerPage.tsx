@@ -29,13 +29,13 @@ const LAYERS: { key: Layer; label: string; color: string }[] = [
   { key: 'sos', label: 'SOS alerts', color: '#e11d48' },
   { key: 'complaints', label: 'Complaints', color: '#f59e0b' },
   { key: 'facilities', label: 'Safe spots', color: '#16a34a' },
-  { key: 'crowd', label: 'Crowd zones', color: '#3b82f6' },
+  { key: 'crowd', label: 'Crowd zones', color: '#5B8DEF' },
 ];
 const ADD: { key: Exclude<AddMode, null>; label: string; color: string }[] = [
   { key: 'danger', label: 'Danger zone', color: '#dc2626' },
   { key: 'caution', label: 'Caution zone', color: '#eab308' },
   { key: 'facility', label: 'Safe spot', color: '#16a34a' },
-  { key: 'crowd', label: 'Crowd zone', color: '#3b82f6' },
+  { key: 'crowd', label: 'Crowd zone', color: '#5B8DEF' },
 ];
 const CATEGORIES = ['Police Station', 'Hospital', 'Women Safe Space', 'Tourist Assistance', 'Pharmacy', 'Fire Station'];
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -156,7 +156,7 @@ export const SafetyMapManagerPage: React.FC = () => {
     });
     data.crowd.forEach((z) => {
       const inactive = String(z.status || 'ACTIVE').toUpperCase() === 'INACTIVE';
-      L.circle([z.latitude, z.longitude], { radius: z.radius_meters || 300, color: inactive ? '#94a3b8' : '#3b82f6', weight: 2, dashArray: '6 4', fillOpacity: 0.1 })
+      L.circle([z.latitude, z.longitude], { radius: z.radius_meters || 300, color: inactive ? '#94a3b8' : '#5B8DEF', weight: 2, dashArray: '6 4', fillOpacity: 0.1 })
         .bindTooltip(`${esc(z.location_name)} (crowd zone${inactive ? ', inactive' : ''})`).on('click', pick('crowd', z)).addTo(g.crowd);
     });
 
@@ -326,11 +326,11 @@ export const SafetyMapManagerPage: React.FC = () => {
 
       {/* Add toolbar */}
       {(canZones) && (
-        <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl glass-card border border-slate-200 dark:border-slate-800">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add</span>
           {ADD.map((a) => (
             <button key={a.key} type="button" onClick={() => { setMode(mode === a.key ? null : a.key); setDraft(null); setSelected(null); }}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition ${mode === a.key ? 'text-white' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition ${mode === a.key ? 'text-white' : 'glass-card text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}
               style={mode === a.key ? { background: a.color, borderColor: a.color } : undefined} aria-pressed={mode === a.key}>
               <span className="w-2.5 h-2.5 rounded-full" style={{ background: mode === a.key ? '#fff' : a.color }} /> {a.label}
             </button>
@@ -363,7 +363,7 @@ export const SafetyMapManagerPage: React.FC = () => {
           {selected && (() => {
             const d = describe(selected.layer, selected.item)!;
             return (
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border-2 border-brand-500/40 shadow-sm">
+              <div className="p-4 rounded-2xl glass-card border-2 border-brand-500/40 shadow-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{LAYERS.find((l) => l.key === selected.layer)!.label}</p>
@@ -378,7 +378,7 @@ export const SafetyMapManagerPage: React.FC = () => {
             );
           })()}
 
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <div className="rounded-2xl glass-card border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="flex overflow-x-auto border-b border-slate-100 dark:border-slate-800">
               {LAYERS.map((l) => (
                 <button key={l.key} onClick={() => setTab(l.key)}
@@ -436,7 +436,7 @@ const AddSpotModal: React.FC<{
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
-  const field = 'mt-1 w-full rounded-xl border px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100';
+  const field = 'mt-1 w-full rounded-xl border px-3 py-2 text-sm glass-card text-slate-900 dark:text-slate-100';
   const err = (k: string) => (errors[k] ? <span className="text-xs text-rose-600">{errors[k]}</span> : null);
 
   const save = async () => {
