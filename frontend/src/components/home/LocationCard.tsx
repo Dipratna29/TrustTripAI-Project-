@@ -96,7 +96,7 @@ export default function LocationCard({ onChange }: { onChange: () => void }) {
       {loc ? (
         <View style={styles.chips}>
           <View style={[styles.chip, isManual ? styles.chipManual : styles.chipGps]}>
-            <Text style={[styles.chipText, { color: isManual ? "#B45309" : "#047857" }]}>{source}</Text>
+            <Text style={[styles.chipText, { color: isManual ? "#B45309" : "#5145CD" }]}>{source}</Text>
           </View>
           {!isManual && loc.accuracy != null ? (
             <View style={styles.chip}><Text style={styles.chipText}>± {Math.round(loc.accuracy)} m</Text></View>
@@ -125,17 +125,17 @@ export default function LocationCard({ onChange }: { onChange: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
-  explainCard: { borderColor: "rgba(0,194,146,0.35)" },
+  card: { backgroundColor: "rgba(255, 255, 255, 0.96)", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  explainCard: { borderColor: "rgba(105, 87, 245,0.35)" },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  iconWrap: { width: 42, height: 42, borderRadius: 14, backgroundColor: "rgba(0,194,146,0.12)", alignItems: "center", justifyContent: "center" },
+  iconWrap: { width: 42, height: 42, borderRadius: 14, backgroundColor: "rgba(105, 87, 245,0.12)", alignItems: "center", justifyContent: "center" },
   label: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
   city: { fontSize: 18, fontWeight: "800", color: colors.textPrimary, marginTop: 1 },
   region: { fontSize: 13, color: colors.textSecondary, marginTop: 1 },
   refreshBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 12 },
-  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#F1F5F9" },
-  chipGps: { backgroundColor: "#ECFDF5" },
+  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#F0EFFB" },
+  chipGps: { backgroundColor: "#EFEDFF" },
   chipManual: { backgroundColor: "#FFFBEB" },
   chipText: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
   changeLink: { marginLeft: "auto" },

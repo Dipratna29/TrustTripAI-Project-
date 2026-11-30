@@ -77,7 +77,7 @@ const LeafletMap = forwardRef<LeafletMapHandle, Props>(function LeafletMap(
       />
       {!ready && !failed && (
         <View style={styles.overlay} pointerEvents="none">
-          <ActivityIndicator color="#00C292" />
+          <ActivityIndicator color="#6957F5" />
         </View>
       )}
       {failed && (
@@ -94,7 +94,7 @@ export default LeafletMap;
 const styles = StyleSheet.create({
   container: {
     overflow: "hidden",
-    backgroundColor: "#E2E8F0",
+    backgroundColor: "#E7E5F6",
   },
   webview: {
     flex: 1,

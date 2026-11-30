@@ -116,25 +116,30 @@ const styles = StyleSheet.create({
   label: {
     ...typography.label,
     fontSize: 13,
+    fontWeight: "600",
     color: colors.textSecondary,
-    marginBottom: 6,
+    marginBottom: 8,
+    marginLeft: 4,
   },
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: "rgba(255, 255, 255, 0.82)",
+    borderWidth: 1.2,
+    borderColor: "#E4E1F7",
     borderRadius: radius.input,
-    height: 50,
-    paddingHorizontal: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
   },
+  // Border/background only: changing elevation while a field gains focus makes Android drop the keyboard
   inputFocused: {
     borderColor: colors.primary,
-    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1.6,
+    backgroundColor: "#FFFFFF",
   },
   inputError: {
-    borderColor: colors.borderDanger,
+    borderColor: colors.danger,
+    backgroundColor: "rgba(255, 245, 246, 0.95)",
   },
   leftIconWrap: {
     marginRight: 10,

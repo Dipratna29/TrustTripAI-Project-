@@ -21,7 +21,7 @@ type Summary = {
 const PAGE = 10;
 const TONE: Record<string, string> = {
   pending: "#F59E0B", open: "#F59E0B", confirmed: "#3B82F6", in_progress: "#3B82F6", upcoming: "#3B82F6",
-  completed: "#10B981", resolved: "#10B981", cancelled: "#94A3B8", rejected: "#FF4D5E",
+  completed: "#10B981", resolved: "#10B981", cancelled: "#85859E", rejected: "#FF4D5E",
 };
 const LABEL: Record<string, string> = {
   pending: "Pending", open: "Open", confirmed: "Confirmed", in_progress: "In progress", upcoming: "Upcoming",
@@ -256,8 +256,8 @@ function Item({ title, meta, status, bucket, onPress }: { title: string; meta: s
         <Text style={styles.itemTitle} numberOfLines={1}>{title}</Text>
         <Text style={styles.itemMeta} numberOfLines={2}>{meta}</Text>
       </View>
-      <View style={[styles.pill, { backgroundColor: `${TONE[bucket] || "#94A3B8"}22` }]}>
-        <Text style={[styles.pillText, { color: TONE[bucket] || "#64748B" }]} numberOfLines={1}>{status}</Text>
+      <View style={[styles.pill, { backgroundColor: `${TONE[bucket] || "#85859E"}22` }]}>
+        <Text style={[styles.pillText, { color: TONE[bucket] || "#5F5F7A" }]} numberOfLines={1}>{status}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -267,14 +267,14 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
   title: { fontSize: 24, fontWeight: "800", color: colors.textPrimary },
   subtitle: { fontSize: 13, color: colors.textSecondary },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255, 255, 255, 0.96)", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   scroll: { paddingHorizontal: 20, paddingBottom: 120 },
   inner: { width: "100%", maxWidth: 640, alignSelf: "center" },
   tiles: { flexDirection: "row", gap: 10, marginVertical: 12 },
-  tile: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, alignItems: "center" },
+  tile: { flex: 1, backgroundColor: "rgba(255, 255, 255, 0.96)", borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, alignItems: "center" },
   tileValue: { fontSize: 24, fontWeight: "800", color: colors.textPrimary, marginTop: 4 },
   tileLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: "600" },
-  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  card: { backgroundColor: "rgba(255, 255, 255, 0.96)", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
   cardHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
   cardTitle: { fontSize: 16, fontWeight: "800", color: colors.textPrimary, marginBottom: 4 },
   link: { fontSize: 13, fontWeight: "700", color: colors.primary },
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   legendText: { fontSize: 12, color: colors.textSecondary },
   legendCount: { fontWeight: "800", color: colors.textPrimary },
   recentLabel: { fontSize: 11, fontWeight: "700", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.5, marginTop: 14, marginBottom: 2 },
-  item: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  item: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0EFFB" },
   itemTitle: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
   itemMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   itemWhen: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
   timelineRow: { flexDirection: "row", gap: 12 },
   timelineRail: { alignItems: "center", width: 22 },
   timelineDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  timelineLine: { flex: 1, width: 2, backgroundColor: "#E2E8F0", marginTop: 2 },
+  timelineLine: { flex: 1, width: 2, backgroundColor: "#E7E5F6", marginTop: 2 },
   moreBtn: { alignItems: "center", paddingVertical: 8 },
   skel: { height: 14, width: "70%", borderRadius: 7, backgroundColor: "#EEF2F6", marginBottom: 10 },
   footnote: { fontSize: 11, color: colors.textMuted, textAlign: "center", marginTop: 4 },

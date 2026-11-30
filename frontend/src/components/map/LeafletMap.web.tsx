@@ -50,7 +50,7 @@ const LeafletMap = forwardRef<LeafletMapHandle, Props>(function LeafletMap(
   useImperativeHandle(ref, () => ({ recenter: () => push(true) }), [payloadJson]);
 
   return (
-    <View style={[{ overflow: "hidden", backgroundColor: "#E2E8F0" }, style]}>
+    <View style={[{ overflow: "hidden", backgroundColor: "#E7E5F6" }, style]}>
       {React.createElement("iframe", {
         ref: frameRef,
         srcDoc: html,

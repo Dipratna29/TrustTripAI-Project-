@@ -315,7 +315,7 @@ function Row({ icon, label, value, muted, badge, last }: {
       </View>
       {badge ? (
         <View style={[styles.badge, badge.tone === "ok" ? styles.badgeOk : styles.badgeWarn]}>
-          <Text style={[styles.badgeText, { color: badge.tone === "ok" ? "#047857" : "#B45309" }]}>{badge.text}</Text>
+          <Text style={[styles.badgeText, { color: badge.tone === "ok" ? "#5145CD" : "#B45309" }]}>{badge.text}</Text>
         </View>
       ) : null}
     </View>
@@ -341,11 +341,11 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
   headerTitle: { fontSize: 24, fontWeight: "800", color: colors.textPrimary },
   headerSubtitle: { fontSize: 13, color: colors.textSecondary },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255, 255, 255, 0.96)", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   scroll: { paddingHorizontal: 20, paddingBottom: 120 },
   inner: { width: "100%", maxWidth: 560, alignSelf: "center" },
   hero: { alignItems: "center", marginVertical: 16 },
-  avatar: { width: 104, height: 104, borderRadius: 52, backgroundColor: "rgba(0, 194, 146, 0.12)", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#FFFFFF" },
+  avatar: { width: 104, height: 104, borderRadius: 52, backgroundColor: "rgba(105, 87, 245, 0.12)", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#FFFFFF" },
   avatarImage: { width: 98, height: 98, borderRadius: 49 },
   avatarInitials: { fontSize: 34, fontWeight: "800", color: colors.primary },
   avatarBusy: { ...StyleSheet.absoluteFillObject, borderRadius: 52, backgroundColor: "rgba(15, 23, 42, 0.45)", alignItems: "center", justifyContent: "center" },
@@ -354,23 +354,23 @@ const styles = StyleSheet.create({
   handle: { fontSize: 14, color: colors.textSecondary, marginTop: 2 },
   since: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
   sectionTitle: { fontSize: 13, fontWeight: "700", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 8, marginTop: 4 },
-  card: { backgroundColor: "#FFFFFF", borderRadius: 18, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, marginBottom: 16 },
+  card: { backgroundColor: "rgba(255, 255, 255, 0.96)", borderRadius: 18, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, marginBottom: 16 },
   row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 12, minHeight: 52 },
-  rowBorder: { borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
-  rowIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },
+  rowBorder: { borderBottomWidth: 1, borderBottomColor: "#F0EFFB" },
+  rowIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: "#F0EFFB", alignItems: "center", justifyContent: "center" },
   rowLabel: { fontSize: 12, color: colors.textMuted },
   rowValue: { fontSize: 15, color: colors.textPrimary, fontWeight: "600", marginTop: 1 },
   menuLabel: { fontSize: 15, color: colors.textPrimary, fontWeight: "600" },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  badgeOk: { backgroundColor: "#ECFDF5" },
+  badgeOk: { backgroundColor: "#EFEDFF" },
   badgeWarn: { backgroundColor: "#FFFBEB" },
   badgeText: { fontSize: 11, fontWeight: "700" },
   modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.6)", justifyContent: "center", padding: 24 },
   modalCard: { backgroundColor: "#FFFFFF", borderRadius: 24, padding: 20, width: "100%", maxWidth: 420, alignSelf: "center" },
   modalTitle: { fontSize: 18, fontWeight: "800", color: colors.textPrimary, marginBottom: 14, textAlign: "center" },
-  previewImage: { width: 220, height: 220, borderRadius: 110, alignSelf: "center", backgroundColor: "#F1F5F9" },
+  previewImage: { width: 220, height: 220, borderRadius: 110, alignSelf: "center", backgroundColor: "#F0EFFB" },
   progressWrap: { marginTop: 16 },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: "#E2E8F0", overflow: "hidden" },
+  progressTrack: { height: 8, borderRadius: 4, backgroundColor: "#E7E5F6", overflow: "hidden" },
   progressFill: { height: 8, backgroundColor: colors.primary },
   progressText: { fontSize: 12, color: colors.textSecondary, textAlign: "center", marginTop: 6 },
   modalRow: { flexDirection: "row", gap: 10, marginTop: 10 },

@@ -135,7 +135,7 @@ export default function CrowdMonitoringScreen() {
       };
     }
     return {
-      bg: "rgba(0, 194, 146, 0.15)",
+      bg: "rgba(105, 87, 245, 0.15)",
       text: colors.primary,
       label: "Low",
     };
@@ -264,9 +264,9 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(0, 194, 146, 0.12)",
+    backgroundColor: "rgba(105, 87, 245, 0.12)",
     borderWidth: 1,
-    borderColor: "rgba(0, 194, 146, 0.25)",
+    borderColor: "rgba(105, 87, 245, 0.25)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   locationSelectorCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
   },
   toggleRow: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     borderRadius: 12,
     padding: 4,
     marginBottom: 16,
@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
   precinctCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     borderRadius: 16,
     padding: 12,
     marginBottom: 12,
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 12,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "#F0EFFB",
   },
   infoCol: {
     flex: 1,
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
   placeName: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#0F172A",
+    color: "#17172B",
     marginBottom: 4,
   },
   metaRow: {
@@ -358,12 +358,12 @@ const styles = StyleSheet.create({
   },
   metaCount: {
     fontSize: 12,
-    color: "#64748B",
+    color: "#5F5F7A",
     fontWeight: "500",
   },
   metaPct: {
     fontSize: 12,
-    color: "#64748B",
+    color: "#5F5F7A",
   },
   levelBadge: {
     paddingHorizontal: 12,

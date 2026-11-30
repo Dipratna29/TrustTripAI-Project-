@@ -11,7 +11,7 @@ import WeatherCard from "../components/home/WeatherCard";
 import SafetyCard from "../components/home/SafetyCard";
 import { useAuth } from "../context/AuthContext";
 import { useLocationContext } from "../context/LocationContext";
-import { colors } from "../theme";
+import { colors, shadows } from "../theme";
 
 const BADGE_POLL_MS = 60 * 1000;
 
@@ -40,10 +40,10 @@ const SECTIONS: { title: string; items: Shortcut[] }[] = [
     title: "Explore",
     items: [
       { label: "Your Trip", icon: "map", screen: "YourTrips", tint: "#2563EB" },
-      { label: "Explore Places", icon: "compass", screen: "Crowd", tint: "#00C292" },
+      { label: "Explore Places", icon: "compass", screen: "Crowd", tint: "#6957F5" },
       { label: "Local Guides", icon: "people", screen: "Guide", tint: "#8B5CF6" },
       { label: "AI Assistant", icon: "chatbubble-ellipses", screen: "ChatBot", tint: "#3B82F6" },
-      { label: "Translator", icon: "language", screen: "Language", tint: "#00C292" },
+      { label: "Translator", icon: "language", screen: "Language", tint: "#6957F5" },
       { label: "Fair Prices", icon: "pricetag", screen: "PriceCheck", tint: "#F59E0B" },
       { label: "Offers", icon: "sparkles", screen: "Offers", tint: "#EC4899" },
     ],
@@ -52,11 +52,11 @@ const SECTIONS: { title: string; items: Shortcut[] }[] = [
     title: "My account",
     items: [
       { label: "My Activity", icon: "stats-chart", screen: "Dashboard", tint: "#8B5CF6" },
-      { label: "My Bookings", icon: "calendar", screen: "Dashboard", tint: "#00C292" },
+      { label: "My Bookings", icon: "calendar", screen: "Dashboard", tint: "#6957F5" },
       { label: "My Orders", icon: "bag-check", screen: "MyOrders", tint: "#3B82F6" },
       { label: "Complaints", icon: "document-text", screen: "MyComplaints", tint: "#F59E0B" },
-      { label: "Safety Gear", icon: "cube", screen: "Equipment", tint: "#00C292" },
-      { label: "Profile", icon: "person", screen: "Profile", tint: "#64748B" },
+      { label: "Safety Gear", icon: "cube", screen: "Equipment", tint: "#6957F5" },
+      { label: "Profile", icon: "person", screen: "Profile", tint: "#5F5F7A" },
     ],
   },
 ];
@@ -251,26 +251,26 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 120 },
   inner: { width: "100%", maxWidth: 640, alignSelf: "center" },
   header: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 16 },
-  greeting: { fontSize: 22, fontWeight: "800", color: colors.textPrimary },
+  greeting: { fontSize: 26, fontWeight: "800", color: colors.textPrimary, letterSpacing: -0.4 },
   date: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
-  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.glassStrong, borderWidth: 1, borderColor: colors.glassBorder, alignItems: "center", justifyContent: "center", ...shadows.sm },
   badge: { position: "absolute", top: -3, right: -3, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderWidth: 2, borderColor: "#FFFFFF" },
   badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(0,194,146,0.12)", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(105, 87, 245,0.12)", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   avatarImg: { width: 42, height: 42 },
-  sosActive: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#DC2626", borderRadius: 18, padding: 14, marginBottom: 14 },
-  sosDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: "#FFFFFF" },
+  sosActive: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#DC2626", borderRadius: 24, padding: 14, marginBottom: 14, ...shadows.glowDanger },
+  sosDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: "rgba(255, 255, 255, 0.96)" },
   sosActiveTitle: { color: "#FFFFFF", fontWeight: "800", fontSize: 15 },
   sosActiveText: { color: "rgba(255,255,255,0.9)", fontSize: 12, marginTop: 2 },
-  warnBanner: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFFBEB", borderRadius: 12, padding: 10, marginBottom: 10 },
+  warnBanner: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255, 246, 230, 0.92)", borderRadius: 16, padding: 12, marginBottom: 12 },
   warnText: { fontSize: 12, color: "#B45309", flex: 1 },
-  sosButton: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.danger, borderRadius: 20, padding: 16, marginBottom: 18 },
+  sosButton: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.danger, borderRadius: 24, padding: 16, marginBottom: 22, ...shadows.glowDanger },
   sosIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   sosTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
   sosSub: { color: "rgba(255,255,255,0.9)", fontSize: 12, marginTop: 2 },
-  sectionTitle: { fontSize: 13, fontWeight: "800", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 10 },
+  sectionTitle: { fontSize: 17, fontWeight: "800", color: colors.textPrimary, letterSpacing: -0.2, marginBottom: 12, marginTop: 4 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 10 },
-  tile: { width: "31%", flexGrow: 1, maxWidth: "32%", backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingVertical: 14, paddingHorizontal: 8, alignItems: "center", minHeight: 96 },
-  tileIcon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  tile: { width: "31%", flexGrow: 1, maxWidth: "32%", backgroundColor: colors.glass, borderRadius: 22, borderWidth: 1, borderColor: colors.glassBorder, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center", minHeight: 104, ...shadows.cardSoft },
+  tileIcon: { width: 46, height: 46, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   tileLabel: { fontSize: 12, fontWeight: "700", color: colors.textPrimary, textAlign: "center" },
 });

@@ -33,7 +33,7 @@ const OptionCard: React.FC<Props> = ({ title, image, onPress }) => {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     marginVertical: 12,
     paddingVertical: 20,
     paddingHorizontal: 18,

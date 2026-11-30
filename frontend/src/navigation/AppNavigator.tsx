@@ -166,7 +166,7 @@ function RootNavigationContent() {
   if (isLoading) {
     return (
       <View style={styles.splashContainer}>
-        <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+        <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
         <View style={styles.splashCenter}>
           <View style={styles.splashIconCircle}>
             <AppIcon name="shield-checkmark" size={44} color={colors.primary} />
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.displayLarge.fontFamily,
     fontSize: 34,
     fontWeight: "900",
-    color: colors.white,
+    color: colors.textPrimary,
     letterSpacing: -0.5,
   },
   splashTagline: {

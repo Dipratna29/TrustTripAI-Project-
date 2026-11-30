@@ -173,7 +173,7 @@ export default function EditProfileScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  readonly: { backgroundColor: "#F8FAFC", borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, marginBottom: 16 },
+  readonly: { backgroundColor: "#F6F6FC", borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, marginBottom: 16 },
   readonlyLabel: { fontSize: 12, color: colors.textMuted },
   readonlyValue: { fontSize: 15, fontWeight: "700", color: colors.textPrimary, marginTop: 2 },
   readonlyHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },

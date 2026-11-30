@@ -1,86 +1,110 @@
 /**
- * TrustTrip Design System — Color Palette
- * Matched precisely to the TrustTrip master UI mockup:
- * Primary: Vibrant Emerald Mint (#00C292)
- * SOS / Danger: Coral Red (#FF4D5E)
- * Light Canvas: (#F8FAFC)
- * Dark Canvas: Midnight Navy (#0B1120)
- * Card Surface: Pure White (#FFFFFF) & Dark Elevated (#1E293B)
- * Semantics: Success (#10B981), Warning (#F59E0B), Danger (#FF4D5E)
+ * TrustTrip Design System — Colors (Lavender Glass)
+ *
+ * Light lavender canvas, frosted-glass white cards, purple-to-blue gradients for primary
+ * actions. Every older token name is kept (screens keep working); values follow the new palette.
+ *
+ * Contrast: text tokens are chosen for WCAG AA on the #F6F6FC canvas and on glass cards
+ * (textPrimary 15:1, textSecondary 5.2:1). textMuted (#85859E, 3.4:1) is for labels and hints
+ * of 12 px bold / 14 px+ only. Danger stays coral red: SOS and alerts must read as emergencies.
  */
 
+import { Platform } from "react-native";
+
+// Android draws a card's elevation shadow underneath the whole card, so a see-through background
+// shows it as a grey band. Android cards are therefore almost opaque; web/iOS keep real glass.
+const ANDROID = Platform.OS === "android";
+const glassA = (web: number, android: number) => `rgba(255, 255, 255, ${ANDROID ? android : web})`;
+
 export const colors = {
-  // Backgrounds & Canvas
-  background: "#0B1120",
-  backgroundSecondary: "#0F172A",
-  backgroundDeep: "#070B14",
-  backgroundDark: "#0B1120",
-  backgroundNavy: "#0B1120",
-  lightBackground: "#F8FAFC",
-  darkCanvas: "#0B1120",
+  // Canvas
+  background: "#F6F6FC",
+  backgroundSecondary: "#EFEEFA",
+  backgroundDeep: "#1B1840",
+  backgroundDark: "#1B1840",
+  backgroundNavy: "#1B1840",
+  lightBackground: "#F6F6FC",
+  darkCanvas: "#1B1840",
 
-  // Surfaces & Cards
-  surface: "#FFFFFF", // High-contrast clean white card surfaces from mockup
-  surfaceDark: "#131C2E",
-  surfaceElevated: "#FFFFFF",
-  surfaceHighlight: "#F1F5F9",
-  surfaceGlass: "rgba(255, 255, 255, 0.96)",
-  surfaceGlassElevated: "#FFFFFF",
+  // Glass surfaces
+  surface: glassA(0.78, 0.96),
+  surfaceDark: "#24204F",
+  surfaceElevated: glassA(0.88, 0.98),
+  surfaceHighlight: "#F0EFFB",
+  surfaceGlass: glassA(0.72, 0.95),
+  surfaceGlassElevated: glassA(0.9, 0.98),
+  surfaceSolid: "#FFFFFF",
   cardWhite: "#FFFFFF",
-  cardBorderLight: "#E2E8F0",
+  cardBorderLight: "rgba(255, 255, 255, 0.65)",
+  glass: glassA(0.72, 0.95),
+  glassStrong: glassA(0.9, 0.98),
+  glassBorder: "rgba(255, 255, 255, 0.65)",
 
-  // Primary Brand: Vibrant Emerald Mint (from mockup)
-  primary: "#00C292",
-  primaryDark: "#00A87E",
-  primaryLight: "#00E5AB",
-  primaryGlow: "rgba(0, 194, 146, 0.15)",
-  electricBlue: "#00C292",
-  brightBlue: "#00C292",
-  cyanGlow: "rgba(0, 194, 146, 0.2)",
+  // Brand: purple -> blue
+  primary: "#6957F5",
+  primaryDark: "#5145CD",
+  primaryLight: "#8E80FF",
+  primaryGlow: "rgba(105, 87, 245, 0.14)",
+  primarySoft: "#E9E7FF",
+  electricBlue: "#5B8DEF",
+  brightBlue: "#5B8DEF",
+  cyanGlow: "rgba(91, 141, 239, 0.18)",
+  lavender: "#E9E7FF",
+  lightBlue: "#EAF0FF",
 
-  // Accent & Status
-  accent: "#00C292",
-  accentMint: "#00C292",
-  accentSubtle: "rgba(0, 194, 146, 0.12)",
-  cream: "#F59E0B",
-  creamDark: "#D97706",
-  creamSurface: "rgba(245, 158, 11, 0.12)",
+  // Accents
+  accent: "#6957F5",
+  accentMint: "#55C99A",
+  accentSubtle: "rgba(105, 87, 245, 0.10)",
+  cream: "#F5A524",
+  creamDark: "#D98A0B",
+  creamSurface: "rgba(245, 165, 36, 0.12)",
   violet: "#8B5CF6",
-  purple: "#8B5CF6",
-  pink: "#EC4899",
-  blue: "#3B82F6",
-  lavenderGlow: "rgba(139, 92, 246, 0.15)",
+  purple: "#6957F5",
+  pink: "#E25FA6",
+  blue: "#5B8DEF",
+  lavenderGlow: "rgba(105, 87, 245, 0.16)",
 
-  // Base Neutrals
   white: "#FFFFFF",
   black: "#000000",
 
-  // Typography & Text
-  textPrimary: "#0F172A", // Dark charcoal for white cards & light screens
-  textSecondary: "#64748B",
-  textMuted: "#94A3B8",
-  textLight: "#F8FAFC", // Light text for dark canvas headers & banners
-  textAccent: "#00C292",
+  // Text
+  textPrimary: "#17172B",
+  textSecondary: "#5F5F7A",
+  textMuted: "#85859E",
+  textLight: "#F6F6FC",
+  textAccent: "#6957F5",
   textInverse: "#FFFFFF",
 
-  // Borders & Dividers
-  border: "#E2E8F0",
-  borderSubtle: "#F1F5F9",
-  borderGlass: "#E2E8F0",
-  primaryBorder: "rgba(0, 194, 146, 0.35)",
-  borderGlow: "rgba(0, 194, 146, 0.25)",
-  borderDanger: "rgba(255, 77, 94, 0.35)",
+  // Borders
+  border: "#E7E5F6",
+  borderSubtle: "#F0EFFB",
+  borderGlass: "rgba(255, 255, 255, 0.65)",
+  primaryBorder: "rgba(105, 87, 245, 0.30)",
+  borderGlow: "rgba(105, 87, 245, 0.25)",
+  borderDanger: "rgba(240, 68, 86, 0.35)",
 
-  // Status & Safety Semantics
-  success: "#10B981",
-  successSurface: "rgba(16, 185, 129, 0.12)",
-  warning: "#F59E0B",
-  warningSurface: "rgba(245, 158, 11, 0.12)",
-  danger: "#FF4D5E", // Vibrant Coral Red from mockup
-  dangerGlow: "#FF334B",
-  dangerSurface: "rgba(255, 77, 94, 0.12)",
-  info: "#38BDF8",
-  infoSurface: "rgba(56, 189, 248, 0.12)",
+  // Status
+  success: "#55C99A",
+  successDark: "#2E9E72",
+  successSurface: "rgba(85, 201, 154, 0.14)",
+  warning: "#F5A524",
+  warningSurface: "rgba(245, 165, 36, 0.14)",
+  danger: "#F04456",
+  dangerGlow: "#E0293D",
+  dangerSurface: "rgba(240, 68, 86, 0.10)",
+  info: "#5B8DEF",
+  infoSurface: "rgba(91, 141, 239, 0.12)",
+} as const;
+
+/** Gradients (for expo-linear-gradient `colors`) */
+export const gradients = {
+  primary: ["#6957F5", "#5B8DEF"] as const,
+  primaryDeep: ["#5145CD", "#6957F5"] as const,
+  danger: ["#F04456", "#E0293D"] as const,
+  success: ["#55C99A", "#3FB487"] as const,
+  canvas: ["#F6F6FC", "#F1F0FC", "#EEF2FF"] as const,
+  lavenderCard: ["rgba(233, 231, 255, 0.95)", "rgba(234, 240, 255, 0.95)"] as const,
 } as const;
 
 export type ColorsType = typeof colors;

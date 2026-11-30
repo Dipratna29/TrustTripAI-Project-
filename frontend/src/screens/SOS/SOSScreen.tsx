@@ -176,9 +176,9 @@ export default function SOSScreen() {
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={styles.backBtn}
-          accessibilityLabel="Back"
+          accessibilityLabel="Go back"
         >
-          <AppIcon name="arrow-back" size={20} color="#FFFFFF" />
+          <AppIcon name="chevron-back" size={20} color="#17172B" />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.headerTitle}>Emergency SOS</Text>
@@ -270,24 +270,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 14,
-    backgroundColor: "#0B1120",
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.65)",
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: "#17172B",
   },
   headerSubtitle: {
     fontSize: 12,
-    color: "#94A3B8",
+    color: "#5F5F7A",
     marginTop: 2,
   },
   scrollContent: {
@@ -343,9 +344,9 @@ const styles = StyleSheet.create({
   },
   warningBanner: {
     width: "100%",
-    backgroundColor: "rgba(255, 77, 94, 0.15)",
+    backgroundColor: "rgba(255, 240, 242, 0.92)",
     borderWidth: 1,
-    borderColor: "rgba(255, 77, 94, 0.3)",
+    borderColor: "rgba(240, 68, 86, 0.3)",
     borderRadius: radius.card,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -353,7 +354,7 @@ const styles = StyleSheet.create({
   },
   warningText: {
     fontSize: 12,
-    color: "#FF8A96",
+    color: "#B4233A",
     textAlign: "center",
     lineHeight: 18,
     fontWeight: "600",
@@ -363,9 +364,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: "#17172B",
   },
   contactsContainer: {
     width: "100%",
@@ -374,7 +375,7 @@ const styles = StyleSheet.create({
   contactCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -396,7 +397,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: "700",
-    color: "#0F172A",
+    color: "#17172B",
     marginLeft: 12,
   },
   contactCallRow: {

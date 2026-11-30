@@ -166,7 +166,7 @@ export default function WeatherCard({ latitude, longitude, refreshKey }: {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  card: { backgroundColor: "rgba(255, 255, 255, 0.96)", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
   center: { alignItems: "center" },
   heading: { fontSize: 15, fontWeight: "800", color: colors.textPrimary, marginBottom: 4 },
   muted: { fontSize: 13, color: colors.textSecondary },

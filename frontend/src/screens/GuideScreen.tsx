@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   guideCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     borderRadius: 18,
     padding: 16,
     marginBottom: 12,
@@ -308,9 +308,9 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 18,
-    backgroundColor: "rgba(0, 194, 146, 0.12)",
+    backgroundColor: "rgba(105, 87, 245, 0.12)",
     borderWidth: 1.5,
-    borderColor: "rgba(0, 194, 146, 0.25)",
+    borderColor: "rgba(105, 87, 245, 0.25)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -318,17 +318,17 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 18,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "#F0EFFB",
     borderWidth: 1.5,
-    borderColor: "rgba(0, 194, 146, 0.25)",
+    borderColor: "rgba(105, 87, 245, 0.25)",
   },
   avatar: {
     width: 60,
     height: 60,
     borderRadius: 18,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: "#F6F6FC",
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: "#E7E5F6",
   },
   nameRow: {
     flexDirection: "row",
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
   },
   ratingCount: {
     ...typography.caption,
-    color: "#64748B",
+    color: "#5F5F7A",
   },
   langRow: {
     flexDirection: "row",
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
   },
   langText: {
     ...typography.caption,
-    color: "#64748B",
+    color: "#5F5F7A",
     fontSize: 11,
   },
   cardFooter: {
@@ -368,10 +368,10 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
+    borderTopColor: "#F0EFFB",
   },
   bookBtn: {
-    backgroundColor: "#00C292",
+    backgroundColor: "#6957F5",
     paddingVertical: 8,
     paddingHorizontal: 20,
     borderRadius: radius.pill,

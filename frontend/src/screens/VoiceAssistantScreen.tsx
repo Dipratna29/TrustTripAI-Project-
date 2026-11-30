@@ -257,14 +257,14 @@ export default function VoiceAssistantScreen() {
   const glow = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.6] });
 
   return (
-    <LinearGradient colors={["#0B1220", "#0F2A3D", "#063B34"]} style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
+    <LinearGradient colors={["#F6F6FC", "#EDEBFF", "#E4ECFF"]} style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.top}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.close} accessibilityLabel="Close voice assistant">
-          <AppIcon name="close" size={22} color="#FFFFFF" />
+          <AppIcon name="close" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.brand}>TrustTrip AI</Text>
         <TouchableOpacity onPress={() => { stopEverything(); navigation.navigate("ChatBot"); }} style={styles.close} accessibilityLabel="Open text chat">
-          <AppIcon name="chatbubble-ellipses-outline" size={20} color="#FFFFFF" />
+          <AppIcon name="chatbubble-ellipses-outline" size={20} color={colors.primary} />
         </TouchableOpacity>
       </View>
 
@@ -313,9 +313,14 @@ export default function VoiceAssistantScreen() {
         <TouchableOpacity onPress={onMic} activeOpacity={0.85} disabled={phase === "thinking"}
           accessibilityRole="button" accessibilityLabel={phase === "listening" ? "Stop listening" : "Speak to TrustTrip AI"}>
           <Animated.View style={[styles.glow, { opacity: glow, transform: [{ scale }] }]} />
-          <View style={[styles.orb, phase === "listening" && styles.orbListening, phase === "speaking" && styles.orbSpeaking]}>
+          <LinearGradient
+            colors={phase === "listening" ? ["#5B8DEF", "#6957F5"] : phase === "speaking" ? ["#8E80FF", "#5145CD"] : ["#6957F5", "#5B8DEF"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.orb}
+          >
             <AppIcon name={phase === "speaking" ? "volume-high" : phase === "thinking" ? "sparkles" : "mic"} size={38} color="#FFFFFF" />
-          </View>
+          </LinearGradient>
         </TouchableOpacity>
         <Text style={styles.footnote}>Your voice is turned into text on your phone and sent to TrustTrip AI. Emergency? Use SOS or call 112.</Text>
       </View>
@@ -326,33 +331,31 @@ export default function VoiceAssistantScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 20 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  close: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" },
-  brand: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
+  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.85)", borderWidth: 1, borderColor: "rgba(255,255,255,0.65)", alignItems: "center", justifyContent: "center" },
+  brand: { color: colors.textPrimary, fontSize: 18, fontWeight: "800" },
   langs: { flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 16 },
-  lang: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
-  langActive: { backgroundColor: "#FFFFFF", borderColor: "#FFFFFF" },
-  langText: { color: "rgba(255,255,255,0.85)", fontWeight: "700", fontSize: 13 },
-  langTextActive: { color: "#0F2A3D" },
-  emergency: { marginTop: 16, backgroundColor: "rgba(220,38,38,0.18)", borderColor: "#F87171", borderWidth: 1, borderRadius: 16, padding: 14 },
-  emergencyTitle: { color: "#FFFFFF", fontWeight: "800", fontSize: 15, marginBottom: 10, textAlign: "center" },
+  lang: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.8)", backgroundColor: "rgba(255,255,255,0.6)" },
+  langActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  langText: { color: colors.textSecondary, fontWeight: "700", fontSize: 13 },
+  langTextActive: { color: "#FFFFFF" },
+  emergency: { marginTop: 16, backgroundColor: "rgba(255, 240, 242, 0.95)", borderColor: "#FCA5A5", borderWidth: 1, borderRadius: 22, padding: 14 },
+  emergencyTitle: { color: "#B91C1C", fontWeight: "800", fontSize: 15, marginBottom: 10, textAlign: "center" },
   emergencyRow: { flexDirection: "row", gap: 10 },
-  sosBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#DC2626", borderRadius: 12, paddingVertical: 12 },
+  sosBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#DC2626", borderRadius: 999, paddingVertical: 12 },
   sosText: { color: "#FFFFFF", fontWeight: "800" },
-  callBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", borderRadius: 12, paddingVertical: 12 },
+  callBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, borderWidth: 1, borderColor: "#FCA5A5" },
   callText: { color: "#DC2626", fontWeight: "800" },
   middle: { flex: 1, marginTop: 12 },
   middleContent: { flexGrow: 1, justifyContent: "center", paddingVertical: 16 },
-  heard: { color: "rgba(255,255,255,0.75)", fontSize: 18, fontStyle: "italic", textAlign: "center", marginBottom: 18 },
-  answer: { color: "#FFFFFF", fontSize: 19, lineHeight: 28, textAlign: "center", fontWeight: "600" },
-  message: { color: "#FCA5A5", fontSize: 15, textAlign: "center", marginTop: 12 },
-  hint: { color: "rgba(255,255,255,0.6)", fontSize: 15, lineHeight: 22, textAlign: "center" },
-  tripBtn: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: 8, backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, marginTop: 20 },
+  heard: { color: colors.textSecondary, fontSize: 18, fontStyle: "italic", textAlign: "center", marginBottom: 18 },
+  answer: { color: colors.textPrimary, fontSize: 19, lineHeight: 28, textAlign: "center", fontWeight: "600" },
+  message: { color: colors.danger, fontSize: 15, textAlign: "center", marginTop: 12 },
+  hint: { color: colors.textMuted, fontSize: 15, lineHeight: 22, textAlign: "center" },
+  tripBtn: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: 8, backgroundColor: colors.primary, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 999, marginTop: 20 },
   tripText: { color: "#FFFFFF", fontWeight: "800" },
   bottom: { alignItems: "center" },
-  status: { color: "rgba(255,255,255,0.85)", fontSize: 14, fontWeight: "700", marginBottom: 18 },
-  glow: { position: "absolute", width: 110, height: 110, borderRadius: 55, backgroundColor: colors.primary, top: -8, left: -8 },
-  orb: { width: 94, height: 94, borderRadius: 47, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.85)" },
-  orbListening: { backgroundColor: "#2563EB" },
-  orbSpeaking: { backgroundColor: "#7C3AED" },
-  footnote: { color: "rgba(255,255,255,0.5)", fontSize: 11, textAlign: "center", marginTop: 18, paddingHorizontal: 12 },
+  status: { color: colors.textSecondary, fontSize: 14, fontWeight: "700", marginBottom: 18 },
+  glow: { position: "absolute", width: 118, height: 118, borderRadius: 59, backgroundColor: "#8E80FF", top: -12, left: -12 },
+  orb: { width: 94, height: 94, borderRadius: 47, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.9)" },
+  footnote: { color: colors.textMuted, fontSize: 11, textAlign: "center", marginTop: 18, paddingHorizontal: 12 },
 });

@@ -40,12 +40,14 @@ export default function ScreenHeader({
             onPress={handleBack}
             style={styles.backButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
-            <AppIcon name="arrow-back" size={20} color={colors.textPrimary} />
+            <AppIcon name="chevron-back" size={20} color={colors.textPrimary} />
           </TouchableOpacity>
         )}
         <View style={styles.titleWrap}>
-          <Text style={typography.h2} numberOfLines={1}>
+          <Text style={[typography.h2, styles.title]} numberOfLines={1} accessibilityRole="header">
             {title}
           </Text>
           {subtitle && (
@@ -75,18 +77,27 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surface,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.glassStrong,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.glassBorder,
+    shadowColor: "#4B3FC9",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
   },
   titleWrap: {
     flex: 1,
+  },
+  title: {
+    fontSize: 21,
+    letterSpacing: -0.3,
   },
   rightWrap: {
     marginLeft: 12,

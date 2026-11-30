@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
     paddingBottom: 90,
   },
   priceCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.96)",
     borderRadius: 18,
     padding: 16,
     marginBottom: 10,
@@ -240,27 +240,27 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(0, 194, 146, 0.12)",
+    backgroundColor: "rgba(105, 87, 245, 0.12)",
     alignItems: "center",
     justifyContent: "center",
   },
   baseText: {
     fontSize: 12,
-    color: "#64748B",
+    color: "#5F5F7A",
     marginTop: 2,
   },
   priceCol: {
     alignItems: "flex-end",
   },
   priceValue: {
-    color: "#00C292",
+    color: "#6957F5",
     fontSize: 20,
     fontWeight: "900",
   },
   fairTag: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#64748B",
+    color: "#5F5F7A",
     marginTop: 1,
   },
   cardFooter: {
@@ -270,11 +270,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
+    borderTopColor: "#F0EFFB",
   },
   zoneNote: {
     fontSize: 10,
-    color: "#94A3B8",
+    color: "#85859E",
   },
   emptyCard: {
     padding: 32,

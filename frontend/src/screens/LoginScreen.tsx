@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Animated, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { useAuth } from "../context/AuthContext";
+import { useSignInTransition } from "../context/SignInTransitionContext";
 import AppTextInput from "../components/common/AppTextInput";
 import Button from "../components/common/Buttons";
 import { AuthLayout, FormBanner, LinkButton } from "../components/auth/AuthUI";
@@ -8,6 +10,8 @@ import { colors } from "../theme";
 
 export default function LoginScreen({ navigation, route }: any) {
   const { login, authError, clearAuthError } = useAuth();
+  const journey = useSignInTransition();
+  const shake = useRef(new Animated.Value(0)).current;
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ username?: string; password?: string }>({});
@@ -33,13 +37,24 @@ export default function LoginScreen({ navigation, route }: any) {
     if (next.username || next.password) return;
 
     setSubmitting(true);
+    // Journey animation plays for exactly as long as the real sign-in request
+    journey.begin();
     const result = await login(username, password);
-    // On success AuthContext switches the navigator to the signed-in screens
-    if (!result.success) {
-      setFormError(result.message || "Could not sign in. Please try again.");
-      setPassword("");
-      setSubmitting(false);
+    if (result.success) {
+      // AuthContext swaps in the signed-in screens underneath; the overlay shows the
+      // welcome checkmark on top of them and then fades away
+      journey.succeed();
+      return;
     }
+    await journey.fail();
+    setFormError(result.message || "Could not sign in. Please try again.");
+    setPassword("");
+    setSubmitting(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    shake.setValue(0);
+    Animated.sequence(
+      [10, -10, 7, -7, 3, 0].map((x) => Animated.timing(shake, { toValue: x, duration: 55, useNativeDriver: true }))
+    ).start();
   };
 
   return (
@@ -55,7 +70,9 @@ export default function LoginScreen({ navigation, route }: any) {
       }
     >
       <FormBanner type="success" message={notice && !formError ? notice : null} />
-      <FormBanner type="error" message={formError} />
+      <Animated.View style={{ transform: [{ translateX: shake }] }}>
+        <FormBanner type="error" message={formError} />
+      </Animated.View>
 
       <AppTextInput
         label="Username or email"
@@ -101,9 +118,6 @@ export default function LoginScreen({ navigation, route }: any) {
       </View>
 
       <Button title="Sign In" size="lg" onPress={submit} loading={submitting} disabled={submitting} />
-      {submitting ? (
-        <Text style={styles.wakeNote}>Signing in… the server can take up to a minute to wake up.</Text>
-      ) : null}
     </AuthLayout>
   );
 }
@@ -112,5 +126,4 @@ const styles = StyleSheet.create({
   forgotRow: { alignItems: "flex-end", marginTop: -6, marginBottom: 18 },
   footerRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "center" },
   footerText: { fontSize: 14, color: colors.textSecondary },
-  wakeNote: { fontSize: 12, color: colors.textMuted, textAlign: "center", marginTop: 10 },
 });

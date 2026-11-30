@@ -1,5 +1,5 @@
 /**
- * TrustTrip Design System — Typography
+ * TrustTrip Design System — Typography (bold headings, calm body text)
  * Modern, readable platform typography with accessible weights and line heights.
  */
 
@@ -23,7 +23,7 @@ export const typography = {
   displayLarge: {
     fontFamily: FONT_FAMILY,
     fontSize: 28,
-    fontWeight: "700" as const,
+    fontWeight: "800" as const,
     color: colors.textPrimary,
     letterSpacing: -0.4,
     lineHeight: 34,
@@ -31,7 +31,7 @@ export const typography = {
   displayMedium: {
     fontFamily: FONT_FAMILY,
     fontSize: 26,
-    fontWeight: "700" as const,
+    fontWeight: "800" as const,
     color: colors.textPrimary,
     letterSpacing: -0.3,
     lineHeight: 32,
@@ -39,7 +39,7 @@ export const typography = {
   displaySmall: {
     fontFamily: FONT_FAMILY,
     fontSize: 24,
-    fontWeight: "700" as const,
+    fontWeight: "800" as const,
     color: colors.textPrimary,
     letterSpacing: -0.2,
     lineHeight: 30,
@@ -49,7 +49,7 @@ export const typography = {
   h1: {
     fontFamily: FONT_FAMILY,
     fontSize: 26,
-    fontWeight: "700" as const,
+    fontWeight: "800" as const,
     color: colors.textPrimary,
     letterSpacing: -0.3,
     lineHeight: 32,
@@ -57,7 +57,7 @@ export const typography = {
   h2: {
     fontFamily: FONT_FAMILY,
     fontSize: 20,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     color: colors.textPrimary,
     letterSpacing: -0.2,
     lineHeight: 26,
@@ -65,14 +65,14 @@ export const typography = {
   h3: {
     fontFamily: FONT_FAMILY_MEDIUM,
     fontSize: 17,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     color: colors.textPrimary,
     lineHeight: 23,
   },
   h4: {
     fontFamily: FONT_FAMILY_MEDIUM,
     fontSize: 15,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     color: colors.textPrimary,
     lineHeight: 21,
   },
@@ -124,7 +124,7 @@ export const typography = {
   button: {
     fontFamily: FONT_FAMILY_MEDIUM,
     fontSize: 15,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     letterSpacing: 0.1,
   },
 } as const;

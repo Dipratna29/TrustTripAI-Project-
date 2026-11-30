@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, Animated, Easing }
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import AppIcon, { IconName } from "./AppIcon";
 import { colors, radius, shadows } from "../../theme";
 
@@ -63,13 +64,13 @@ export default function CustomBottomNav({ activeTab, navigation }: CustomBottomN
                 <AppIcon
                   name={isActive ? tab.iconActive : tab.iconInactive}
                   size={20}
-                  color={isActive ? colors.primary : colors.textMuted}
+                  color={isActive ? colors.primary : "#A9A6C9"}
                 />
               </View>
               <Text
                 style={[
                   styles.tabLabel,
-                  { color: isActive ? colors.primary : colors.textMuted },
+                  { color: isActive ? colors.primary : "#8E8BB0" },
                   isActive && { fontWeight: "700" },
                 ]}
               >
@@ -149,12 +150,12 @@ function HoldToTalkButton({ onActivate }: { onActivate: () => void }) {
         onAccessibilityAction={(e) => e.nativeEvent.actionName === "activate" && onActivate()}
       >
         <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
-          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke="rgba(255,255,255,0.9)" strokeWidth={STROKE} fill="none" />
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke="rgba(255,255,255,0.95)" strokeWidth={STROKE} fill="none" />
           <AnimatedCircle
             cx={SIZE / 2}
             cy={SIZE / 2}
             r={R}
-            stroke="#22D3EE"
+            stroke="#55C99A"
             strokeWidth={STROKE}
             fill="none"
             strokeDasharray={`${CIRC} ${CIRC}`}
@@ -163,14 +164,19 @@ function HoldToTalkButton({ onActivate }: { onActivate: () => void }) {
             transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
           />
         </Svg>
-        <View style={[styles.centerButtonInner, holding && styles.centerHolding]}>
+        <LinearGradient
+          colors={holding ? ["#5145CD", "#4F7BE0"] : ["#6957F5", "#5B8DEF"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.centerButtonInner}
+        >
           {holding ? (
             <Text style={styles.countdown}>{secondsLeft}</Text>
           ) : (
             <AppIcon name="sparkles" size={22} color={colors.white} />
           )}
           <Text style={styles.centerLabel}>{holding ? "HOLD" : "AI"}</Text>
-        </View>
+        </LinearGradient>
       </Pressable>
     </View>
   );
@@ -182,13 +188,12 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: 66,
     width: 210,
-    backgroundColor: "#0F172A",
-    borderRadius: 12,
+    backgroundColor: "#17172B",
+    borderRadius: 14,
     paddingVertical: 8,
     paddingHorizontal: 10,
   },
   hintText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", textAlign: "center" },
-  centerHolding: { backgroundColor: "#2563EB" },
   countdown: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", lineHeight: 22 },
   outerContainer: {
     paddingHorizontal: 16,
@@ -199,17 +204,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
-    backgroundColor: "#FFFFFF",
-    borderRadius: radius.pill,
-    paddingVertical: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.94)",
+    borderRadius: 30,
+    paddingVertical: 9,
     paddingHorizontal: 8,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 8,
+    borderColor: colors.glassBorder,
+    shadowColor: "#4B3FC9",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.14,
+    shadowRadius: 24,
+    elevation: 10,
   },
   tabItem: {
     alignItems: "center",
@@ -226,8 +231,8 @@ const styles = StyleSheet.create({
   },
   activeDot: {
     position: "absolute",
-    top: -3,
-    width: 4,
+    top: -6,
+    width: 18,
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.primary,
@@ -241,19 +246,19 @@ const styles = StyleSheet.create({
     top: -14,
     width: SIZE,
     height: SIZE,
+    borderRadius: SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#0EA5E9",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 14,
+    elevation: 10,
   },
   centerButtonInner: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: "#0F766E",
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,19 +1,19 @@
 /**
  * TrustTrip Design System — Border Radii
- * Clean, modern 10–16 pt curves.
+ * Soft iOS-style curves: 22–28 px cards, pill buttons.
  */
 
 export const radius = {
   none: 0,
-  xs: 6,
-  sm: 10,
-  md: 14,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  card: 16,
-  button: 14,
-  input: 12,
+  xs: 8,
+  sm: 12,
+  md: 16,
+  lg: 18,
+  xl: 22,
+  xxl: 28,
+  card: 22,
+  button: 9999,
+  input: 16,
   pill: 9999,
 } as const;
 

@@ -1,18 +1,19 @@
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
 import CosmicBackground from "../../components/common/CosmicBackground";
 import ScreenHeader from "../../components/common/ScreenHeader";
 import SurfaceCard from "../../components/common/SurfaceCard";
 import AppIcon from "../../components/common/AppIcon";
 import { listTrips, TripSummary } from "../../services/tripService";
 import { getFriendlyErrorMessage } from "../../utils/apiError";
-import { colors } from "../../theme";
+import { colors, gradients, shadows } from "../../theme";
 
 const STATUS: Record<string, { label: string; bg: string; fg: string }> = {
   PLANNED: { label: "Planned", bg: "#EFF6FF", fg: "#1D4ED8" },
-  ONGOING: { label: "On the road", bg: "#ECFDF5", fg: "#047857" },
-  COMPLETED: { label: "Completed", bg: "#F1F5F9", fg: "#475569" },
+  ONGOING: { label: "On the road", bg: "#EFEDFF", fg: "#5145CD" },
+  COMPLETED: { label: "Completed", bg: "#F0EFFB", fg: "#475569" },
 };
 
 const short = (name?: string) => (name || "").split(",")[0];
@@ -51,14 +52,16 @@ export default function YourTripsScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        <TouchableOpacity style={styles.cta} onPress={() => navigation.navigate("PlanTrip")} accessibilityRole="button"
-          accessibilityLabel="Plan a new trip">
-          <View style={styles.ctaIcon}><AppIcon name="map" size={24} color="#FFFFFF" /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.ctaTitle}>Plan a new trip</Text>
-            <Text style={styles.ctaSub}>Route map, places on the way, day-by-day plan and safety tips</Text>
-          </View>
-          <AppIcon name="chevron-forward" size={18} color="#FFFFFF" />
+        <TouchableOpacity onPress={() => navigation.navigate("PlanTrip")} accessibilityRole="button"
+          accessibilityLabel="Plan a new trip" activeOpacity={0.9} style={styles.ctaShadow}>
+          <LinearGradient colors={gradients.primary as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.cta}>
+            <View style={styles.ctaIcon}><AppIcon name="map" size={24} color="#FFFFFF" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>Plan a new trip</Text>
+              <Text style={styles.ctaSub}>Route map, places on the way, day-by-day plan and safety tips</Text>
+            </View>
+            <AppIcon name="chevron-forward" size={18} color="#FFFFFF" />
+          </LinearGradient>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.askAi} onPress={() => navigation.navigate("ChatBot")} accessibilityRole="button">
@@ -124,7 +127,8 @@ function Meta({ icon, text }: { icon: string; text: string }) {
 
 const styles = StyleSheet.create({
   scroll: { padding: 20, paddingBottom: 60 },
-  cta: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.primary, borderRadius: 18, padding: 16 },
+  ctaShadow: { borderRadius: 26, ...shadows.glowPrimary },
+  cta: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 26, padding: 18 },
   ctaIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   ctaTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
   ctaSub: { color: "rgba(255,255,255,0.9)", fontSize: 12, marginTop: 2 },

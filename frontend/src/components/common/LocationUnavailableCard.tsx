@@ -81,10 +81,10 @@ export default function LocationUnavailableCard({
           {onRetry && (
             <TouchableOpacity style={styles.retryLinkBtn} onPress={handleRetry} disabled={retrying}>
               {retrying ? (
-                <ActivityIndicator size="small" color={colors.background} />
+                <ActivityIndicator size="small" color={colors.white} />
               ) : (
                 <>
-                  <AppIcon name="refresh" size={13} color={colors.background} />
+                  <AppIcon name="refresh" size={13} color={colors.white} />
                   <Text style={styles.retryLinkText}>Try Again</Text>
                 </>
               )}
@@ -299,6 +299,6 @@ const styles = StyleSheet.create({
   retryLinkText: {
     fontSize: 11,
     fontWeight: '700',
-    color: colors.background,
+    color: colors.white,
   },
 });

@@ -189,7 +189,7 @@ function Row({ icon, label, value, loading, tone, onCall, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  card: { backgroundColor: "rgba(255, 255, 255, 0.96)", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
   headRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
   heading: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
   link: { fontSize: 13, fontWeight: "700", color: colors.primary },
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
   alertTitle: { fontSize: 13, fontWeight: "700", color: "#B91C1C" },
   alertBody: { fontSize: 12, color: "#B91C1C", marginTop: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
-  rowIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },
+  rowIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: "#F0EFFB", alignItems: "center", justifyContent: "center" },
   rowLabel: { fontSize: 11, color: colors.textMuted, fontWeight: "600" },
   rowValue: { fontSize: 13, color: colors.textPrimary, fontWeight: "600" },
   callBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.success, alignItems: "center", justifyContent: "center" },

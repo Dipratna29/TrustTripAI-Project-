@@ -144,10 +144,10 @@ export const LocationFallbackModal: React.FC<LocationFallbackModalProps> = ({
                     activeOpacity={0.8}
                   >
                     {retrying || isDetecting ? (
-                      <ActivityIndicator size="small" color={colors.background} />
+                      <ActivityIndicator size="small" color={colors.white} />
                     ) : (
                       <>
-                        <AppIcon name="refresh" size={18} color={colors.background} />
+                        <AppIcon name="refresh" size={18} color={colors.white} />
                         <Text style={styles.primaryActionBtnText}>Try Again</Text>
                       </>
                     )}
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryActionBtnText: {
-    color: colors.background,
+    color: colors.white,
     fontSize: 15,
     fontWeight: '700',
   },

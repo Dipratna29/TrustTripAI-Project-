@@ -236,7 +236,7 @@ export default function SelectLocationScreen({ navigation }: any) {
       </View>
 
       <TouchableOpacity style={styles.gpsRow} onPress={useMyLocation} disabled={isDetecting} accessibilityRole="button">
-        <View style={[styles.resultIcon, { backgroundColor: "rgba(0,194,146,0.12)" }]}>
+        <View style={[styles.resultIcon, { backgroundColor: "rgba(105, 87, 245,0.12)" }]}>
           {isDetecting ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="navigate" size={18} color={colors.primary} />}
         </View>
         <View style={{ flex: 1 }}>
@@ -277,15 +277,15 @@ export default function SelectLocationScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255, 255, 255, 0.96)", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   headerTitle: { fontSize: 20, fontWeight: "800", color: colors.textPrimary },
-  searchBox: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 20, height: 50, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: "#FFFFFF", paddingHorizontal: 14 },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 20, height: 50, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: "rgba(255, 255, 255, 0.96)", paddingHorizontal: 14 },
   searchInput: { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 0 },
-  gpsRow: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 20, marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: colors.border },
+  gpsRow: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 20, marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: "rgba(255, 255, 255, 0.96)", borderWidth: 1, borderColor: colors.border },
   listWrap: { flex: 1, marginHorizontal: 20, marginTop: 12 },
   sectionLabel: { fontSize: 12, fontWeight: "700", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
   resultRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-  resultIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },
+  resultIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#F0EFFB", alignItems: "center", justifyContent: "center" },
   resultName: { fontSize: 15, fontWeight: "700", color: colors.textPrimary },
   resultSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   typeTag: { fontSize: 10, color: colors.textMuted, textTransform: "capitalize", maxWidth: 80, textAlign: "right" },
@@ -295,11 +295,11 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 13, color: colors.textSecondary, textAlign: "center" },
   attribution: { fontSize: 10, color: colors.textMuted, textAlign: "center", marginTop: 4 },
   mapWrap: { flex: 1, marginHorizontal: 20, borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: colors.border, minHeight: 220 },
-  previewCard: { backgroundColor: "#FFFFFF", margin: 20, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.border },
+  previewCard: { backgroundColor: "rgba(255, 255, 255, 0.96)", margin: 20, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.border },
   previewName: { fontSize: 18, fontWeight: "800", color: colors.textPrimary },
   previewAddress: { fontSize: 13, color: colors.textSecondary, marginTop: 4, lineHeight: 18 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
-  metaChip: { backgroundColor: "#F8FAFC", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: "#EEF2F6" },
+  metaChip: { backgroundColor: "#F6F6FC", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: "#EEF2F6" },
   metaKey: { fontSize: 10, color: colors.textMuted },
   metaVal: { fontSize: 13, fontWeight: "600", color: colors.textPrimary },
   coords: { fontSize: 11, color: colors.textMuted, marginTop: 10, marginBottom: 14 },

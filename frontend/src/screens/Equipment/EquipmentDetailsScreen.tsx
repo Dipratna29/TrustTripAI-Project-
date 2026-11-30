@@ -523,7 +523,7 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 200,
     borderRadius: 16,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "#F0EFFB",
     marginBottom: 14,
   },
   iconCircle: {

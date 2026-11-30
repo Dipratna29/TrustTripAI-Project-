@@ -104,7 +104,7 @@ export default function SOSDetailScreen() {
             onPress={callNumber}
             activeOpacity={0.85}
           >
-            <AppIcon name="call" size={20} color={colors.background} />
+            <AppIcon name="call" size={20} color={colors.white} />
             <Text style={styles.directCallText}>Call {emergency.number} Directly</Text>
           </TouchableOpacity>
 

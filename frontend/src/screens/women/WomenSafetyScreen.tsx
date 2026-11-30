@@ -33,9 +33,9 @@ const iconFor = (category: string): { icon: string; color: string } => {
   const c = category.toLowerCase();
   if (c.includes("police")) return { icon: "shield", color: "#3B82F6" };
   if (c.includes("hospital") || c.includes("medical") || c.includes("pharm")) return { icon: "medkit", color: "#EF4444" };
-  if (c.includes("women") || c.includes("safe")) return { icon: "shield-checkmark", color: "#00C292" };
+  if (c.includes("women") || c.includes("safe")) return { icon: "shield-checkmark", color: "#6957F5" };
   if (c.includes("tourist") || c.includes("info")) return { icon: "information-circle", color: "#8B5CF6" };
-  return { icon: "location", color: "#64748B" };
+  return { icon: "location", color: "#5F5F7A" };
 };
 
 const formatKm = (km?: number | null) => (km == null ? null : km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`);
