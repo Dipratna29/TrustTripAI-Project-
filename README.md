@@ -1,6 +1,6 @@
 # TrustTrip AI 🛡️✈️
 
-**A travel-safety companion for tourists in India.** TrustTrip combines a React Native mobile app, a Flask REST API and a React admin console to keep travelers safe and informed: one-tap SOS with live GPS, live crowd levels, an AI travel assistant, fair-price checks, verified guides, women-safety facilities, visual and voice translation, and a safety-equipment store with Razorpay or Cash on Delivery.
+**A travel-safety companion for tourists in India.** TrustTrip combines a React Native mobile app, a Flask REST API and a React admin console to keep travelers safe and informed. It offers one-tap SOS with live GPS, a colour-coded safety map, a voice and chat AI assistant that plans trips on a real route map, live crowd levels, fair-price checks, verified guides, women-safety help points, visual and voice translation, and a safety-equipment store with Razorpay or Cash on Delivery.
 
 ![Expo](https://img.shields.io/badge/Expo-52-000020?logo=expo)
 ![React Native](https://img.shields.io/badge/React%20Native-0.76-61DAFB?logo=react)
@@ -8,13 +8,29 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres-3ECF8E?logo=supabase)
 ![Vite](https://img.shields.io/badge/Admin-React%20%2B%20Vite-646CFF?logo=vite)
-![Version](https://img.shields.io/badge/app-v1.1.0-blue)
+![Version](https://img.shields.io/badge/app-v1.3.0-6957F5)
+![Tests](https://img.shields.io/badge/backend%20tests-225%20passing-55C99A)
+
+---
+
+## 🔗 Live links
+
+| | Link |
+| --- | --- |
+| 📱 **Android app (APK, v1.3.0)** | [Download TrustTrip 1.3.0](https://expo.dev/artifacts/eas/AF1vRkgEsy8c-jy7CSPJkHrhJCoTixo27Uj3DYA8SsA.apk) (open on an Android phone to install) |
+| 📦 Play Store bundle (AAB) | [TrustTrip 1.3.0 AAB](https://expo.dev/artifacts/eas/2ttx8D2R6OKvHZB-Izsv8qwzl8628h5gL3lEY_WW0Wc.aab) |
+| 🖥️ **Admin console** | [trust-trip-ai-project.vercel.app](https://trust-trip-ai-project.vercel.app) |
+| ⚙️ **Backend API** | [trusttrip-api-r5vu.onrender.com](https://trusttrip-api-r5vu.onrender.com) · [health check](https://trusttrip-api-r5vu.onrender.com/health) |
+
+> The API runs on Render's free plan and sleeps after ~15 minutes idle. The first request after that can take 30–50 s, so open the health check a minute before a demo.
 
 ---
 
 ## Table of contents
 
+- [What's new in 1.3.0](#whats-new-in-130)
 - [Features](#features)
+- [Design system](#design-system)
 - [Architecture](#architecture)
 - [Tech stack](#tech-stack)
 - [Repository structure](#repository-structure)
@@ -26,7 +42,20 @@
 - [Deployment](#deployment)
 - [Security notes](#security-notes)
 - [Known limitations](#known-limitations)
+- [Release history](#release-history)
 - [Contributing](#contributing)
+
+---
+
+## What's new in 1.3.0
+
+- 🎙️ **Voice AI assistant:** hold the **AI** button in the bottom bar for 5 seconds, speak in English, Hindi or Marathi, and hear the answer. Emergency words (help, SOS, bachao, accident) instantly show **Open SOS** and **Call 112**.
+- 🤖 **App-aware AI chat:** knows every TrustTrip feature, answers travel questions in the user's language and script (including Hinglish), and turns trip requests into a **Create Your Trip** card with the real road distance.
+- 🗺️ **Your Trip:** AI trip planning on a real road route (OSRM). Every suggested stop is checked on the map, and only places that are really on the route or near the destination are kept. Includes a day-by-day plan, budget, safety tips, packing list and Google Maps navigation.
+- 💜 **Lavender glass redesign:** a new design system across the app and the admin console (frosted glass cards, purple-to-blue gradients, pill buttons).
+- ✈️ **Sign-in journey animation:** an animated logo, flight route, clouds and landmarks that play for exactly as long as the real sign-in request, then a welcome checkmark.
+- 👥 **Admin User Map and live crowd presence:** travelers' last known locations, who is inside each crowd zone, and a check-in from the app every 10 minutes while it's open.
+- ✉️ **Password reset by email** (Brevo) or by **SMS code** (Twilio Verify).
 
 ---
 
@@ -36,48 +65,76 @@
 
 | Feature | What it does |
 | --- | --- |
-| **SOS emergency** | One tap sends a distress alert with live GPS coordinates to the backend (`sos_incidents`), shows status updates, and offers to call **112** if the server can't be reached. |
-| **Crowd monitor** | Live crowd density per location, with a Leaflet / OpenStreetMap map, location detail and history. |
-| **AI travel assistant** | Chatbot powered by **Groq** (Llama 3.3 70B with model fallback), with travel-safety expertise and context drawn from live app data. |
-| **Translator** | Text, **voice** (speech-to-text) and **visual** translation: photograph a sign or menu → on-device ML Kit OCR (OCR.space cloud fallback) → edit → translate → read aloud. Providers fall back Google → MyMemory → Groq. |
-| **Fair price check** | Reference prices for common goods and services to avoid overcharging. |
-| **Verified guides** | Browse, book, cancel and rate local guides. |
-| **Women safety** | Nearby verified facilities (police, hospitals, help centres) with distance computed on the phone and verified/stale labels. |
-| **Safety equipment store** | Buy safety gear with **Razorpay** checkout or **Cash on Delivery**; track orders. |
-| **Complaints** | File complaints and follow their status. |
-| **Live weather & offers** | Current weather from Open-Meteo (MET Norway fallback) and currently valid published offers. |
-| **Notifications** | In-app notification inbox plus Expo push notifications. |
-| **Account** | Register/login with signed session tokens, profile photo, SMS-code password reset, language selection, light/dark theme. |
+| **Home** | Greeting, live **location card** (GPS or a chosen place), **weather** (Open-Meteo with MET Norway fallback), **safety around you** (nearest police station and hospital with call buttons, crowd nearby), emergency SOS button and shortcut tiles. |
+| **SOS emergency** | Choose an emergency type and send an alert with live GPS to the response team; follow its status, cancel false alarms, one-tap call to **112**. |
+| **Safety Map** | Full-screen satellite/street map: green verified safe spots, yellow caution zones and red danger zones (from SOS alerts, complaints and admin-marked zones), plus named police stations and hospitals. |
+| **AI assistant (chat)** | Groq-powered assistant that explains every app feature, answers travel and safety questions, replies in the user's language and script, and looks up the user's own complaints, SOS alerts, trips and bookings (identity comes from the session only). |
+| **Voice assistant** | Hold the AI button for 5 s: on-device speech recognition, short spoken answers (text-to-speech) in English, Hindi or Marathi, and emergency shortcuts. |
+| **Your Trip** | Plan a trip from chat or a form: road route map with numbered stops, day plan, budget, best time, safety tips, packing list, status (planned, on the road, completed) and Google Maps navigation. |
+| **Crowd monitor** | Live crowd level per monitored place, a map and history; counts travelers whose latest GPS check-in is inside the zone. |
+| **Translator** | Text, **voice** and **visual** translation (photograph a sign or menu, then OCR, translate and read aloud). |
+| **Women safety** | Women's helpline 1091, live location sharing and nearby help points on a map. |
+| **Fair prices** | Benchmark prices for fares and essentials to avoid overcharging. |
+| **Verified guides** | Browse guides with photos, languages and ratings; book, cancel and rate. |
+| **Safety gear store** | Buy safety equipment (with product photos) through **Razorpay** or **Cash on Delivery**; track orders. |
+| **Complaints** | Report scams, harassment, overcharging or unsafe places with location; follow the status and the admin's reply. |
+| **Notifications** | In-app inbox plus Expo push notifications. |
+| **Account** | Secure sign-in (server sessions, Argon2id, lockout), sign-in journey animation, profile photo, edit profile, change password, phone verification by SMS code, password reset by **email** or **SMS**, sign out of all devices. |
 
 ### 🖥️ Admin console (`admin/`)
 
-Dashboard with stats and charts · user management · **inventory** (stock in/out, low-stock alerts, history) · orders & payments (reconcile, refund, status changes that restock on cancel) · **SOS incident handling** · complaints · guides · facilities · offers · price list · push notifications to users · real-time **Notification Center** (Supabase Realtime, 20 s polling fallback) · admin accounts with role-based access · audit logs · settings · CSV export · light/dark mode.
+- **Analytics dashboard:** KPI cards with sparklines, interactive charts and a safety map.
+- **User Map:** every traveler's last known location, live status and the crowd zones they're in.
+- **Safety Map Manager:** add or remove danger and caution zones, and hide automatic zones.
+- **Crowd Zones:** add or edit zones on a map, with live occupancy and a list of who is inside.
+- **SOS incident handling**, complaints, **Account Security** (unlock accounts, sign travelers out everywhere), users with profile photos.
+- **Guides** with photo upload, **Guide Bookings**, inventory with product images (stock in/out, low-stock alerts, history), orders and payments.
+- Facilities, offers, price list, push notifications, a real-time **Notification Center**, admin accounts with role-based access, audit logs, settings, CSV export, and light/dark mode in the same lavender glass theme as the app.
+
+---
+
+## Design system
+
+The app and the admin console share one visual language:
+
+| Token | Value |
+| --- | --- |
+| Primary purple | `#6957F5` (deep `#5145CD`) |
+| Gradient | `#6957F5 → #5B8DEF` (primary buttons, AI orb, highlights) |
+| Lavender / light blue | `#E9E7FF` / `#EAF0FF` |
+| Canvas | `#F6F6FC` with soft purple and blue light orbs |
+| Text | `#17172B` primary, `#5F5F7A` secondary |
+| Success / danger | `#55C99A` / coral red `#F04456` (kept red so SOS always reads as an emergency) |
+
+Cards are frosted glass with 22–28 px corners and soft purple shadows. Buttons are pills, and animations respect the phone's or computer's reduced-motion setting. The tokens live in `frontend/src/theme/` (app) and `admin/tailwind.config.js` with `admin/src/index.css` (admin).
 
 ---
 
 ## Architecture
 
 ```
-┌────────────────────────┐        HTTPS / JSON         ┌──────────────────────────┐
-│  Mobile app (Expo RN)  │ ──────────────────────────▶ │                          │
-│  Android / iOS / Web   │   signed session token      │   Flask REST API         │
-└────────────────────────┘                             │   (backend/, gunicorn)   │
-                                                       │                          │
-┌────────────────────────┐        HTTPS / JSON         │  Groq · Razorpay · Expo  │
-│  Admin console         │ ──────────────────────────▶ │  Push · Twilio · OCR ·   │
-│  (React + Vite)        │   Supabase admin JWT        │  Open-Meteo · MyMemory   │
-└──────────┬─────────────┘                             └────────────┬─────────────┘
-           │  Realtime (admin_events)                               │ service_role
-           └───────────────────────────▶  ┌──────────────────────┐ ◀┘
-                                          │  Supabase            │
+┌────────────────────────┐        HTTPS / JSON         ┌──────────────────────────────┐
+│  Mobile app (Expo RN)  │ ──────────────────────────▶ │                              │
+│  Android               │   server session token      │   Flask REST API             │
+└────────────────────────┘                             │   (backend/, gunicorn)       │
+                                                       │                              │
+┌────────────────────────┐        HTTPS / JSON         │  Groq (AI) · OSRM (routes) · │
+│  Admin console         │ ──────────────────────────▶ │  Photon/Nominatim (places) · │
+│  (React + Vite)        │   Supabase admin JWT        │  Open-Meteo/MET Norway ·     │
+└──────────┬─────────────┘                             │  Razorpay · Expo Push ·      │
+           │                                           │  Twilio Verify · Brevo ·     │
+           │                                           │  OCR.space · MyMemory        │
+           │  Realtime (admin_events)                  └──────────────┬───────────────┘
+           └───────────────────────────▶  ┌──────────────────────┐   │ service_role
+                                          │  Supabase            │ ◀─┘
                                           │  Postgres · Auth ·   │
-                                          │  Storage (avatars)   │
+                                          │  Storage · Realtime  │
                                           └──────────────────────┘
 ```
 
-- The **mobile app** talks only to the Flask API. Maps render through Leaflet in a WebView, so no Google Maps key is needed.
+- The **mobile app** talks only to the Flask API. Maps render with Leaflet in a WebView (free Esri tiles), so no Google Maps key is needed.
 - The **admin console** signs in with Supabase Auth, then calls `/api/admin/*` with that JWT. The API checks the user against the `admin_users` table and enforces per-role permissions.
-- The **backend** is the only component holding the Supabase `service_role` key and third-party secrets.
+- The **backend** is the only component that holds the Supabase `service_role` key and third-party secrets.
 
 ---
 
@@ -85,11 +142,11 @@ Dashboard with stats and charts · user management · **inventory** (stock in/ou
 
 | Layer | Technologies |
 | --- | --- |
-| Mobile | Expo SDK 52, React Native 0.76 (new architecture), TypeScript, React Navigation 7, Axios, expo-location, expo-notifications, expo-speech / expo-speech-recognition, ML Kit text recognition, react-native-webview (Leaflet), react-native-razorpay |
-| Backend | Python 3.12, Flask 3.1, flask-cors, gunicorn, supabase-py, Groq SDK, Razorpay SDK, deep-translator, itsdangerous (session tokens) |
-| Admin | React 18, Vite 6, TypeScript, Tailwind CSS, React Router 6, Recharts, lucide-react, supabase-js |
-| Data | Supabase (PostgreSQL, Auth, Storage, Realtime), SQL migrations with triggers and RLS |
-| Hosting | Render (API), Vercel / Netlify (admin), Expo EAS Build (Android APK / AAB) |
+| Mobile | Expo SDK 52, React Native 0.76, TypeScript, React Navigation 7, Axios, expo-location, expo-notifications, expo-speech and expo-speech-recognition, expo-secure-store, expo-linear-gradient, react-native-svg, ML Kit text recognition, react-native-webview (Leaflet), react-native-razorpay |
+| Backend | Python 3.12, Flask 3.1, gunicorn, supabase-py, Groq SDK (gpt-oss models with fallback), Argon2id, phonenumbers, Pillow, Razorpay SDK, deep-translator |
+| Admin | React 18, Vite 6, TypeScript, Tailwind CSS, React Router 6, Recharts, Leaflet, lucide-react, supabase-js |
+| Data | Supabase (PostgreSQL, Auth, Storage, Realtime), SQL migrations with RLS |
+| Hosting | Render (API), Vercel (admin), Expo EAS Build (Android APK / AAB) |
 
 ---
 
@@ -101,25 +158,21 @@ TrustTripAI-Project-/
 │   ├── App.tsx
 │   ├── app.json · app.config.js · eas.json
 │   └── src/
-│       ├── screens/          # Home, SOS, Crowd, Equipment, Guide, PriceCheck, women/, complaints/, ...
-│       ├── components/       # common UI, map (Leaflet), translate (visual/voice)
-│       ├── services/         # API, location, OCR, translation, payments, push
-│       ├── context/          # Auth & Location providers
-│       ├── navigation/       # AppNavigator (stack)
-│       ├── config/           # API base URL, constants
-│       └── theme/            # colors, typography, spacing
+│       ├── screens/          # Home, SOS, Crowd, Trip/, ChatBot, VoiceAssistant, Equipment, women/, complaints/, ...
+│       ├── components/       # common UI (glass cards, buttons), auth (sign-in journey), map (Leaflet), home, translate
+│       ├── services/         # API, location, trips, AI, OCR, translation, payments, push
+│       ├── context/          # Auth, Location and sign-in transition providers
+│       ├── navigation/       # AppNavigator
+│       └── theme/            # colors, gradients, typography, radii, shadows
 ├── backend/                  # Flask REST API
 │   ├── app.py                # app setup, blueprints, /health
-│   ├── config.py
-│   ├── routes/               # one blueprint per feature (auth, sos, crowd, payment, admin, ...)
-│   ├── services/             # business logic & third-party integrations
-│   ├── database/             # Supabase client, schemas, migrations/
-│   ├── tests/                # unit tests (fake Supabase, mocked providers)
-│   ├── create_admin.py       # CLI to provision an admin account
-│   └── requirements.txt
+│   ├── routes/               # auth, profile, location, dashboard, trips, sos, crowd, ai, admin*, ...
+│   ├── services/             # business logic: AI, trip planner, routes, presence, SMS, email, ...
+│   ├── database/             # Supabase client, schemas, migrations/ (001–009)
+│   ├── tests/                # unit tests (in-memory Supabase, mocked providers)
+│   └── create_admin.py       # CLI to provision an admin account
 ├── admin/                    # React + Vite admin console
-│   └── src/ (pages/, components/, context/, lib/, utils/)
-├── docs/VERIFICATION_REPORT.md
+├── docs/                     # Android USB testing, auth, home/location, verification report
 ├── DEPLOYMENT.md             # free-tier deployment guide
 └── render.yaml               # Render blueprint for the API
 ```
@@ -133,11 +186,11 @@ TrustTripAI-Project-/
 - Node.js 18+ and npm
 - Python 3.12
 - A free [Supabase](https://supabase.com) project
-- Android Studio emulator or a physical Android device. A **development build** is required: Expo Go can't load the native modules (ML Kit, Razorpay, speech recognition).
+- An Android phone or emulator. A **development build** is required, because Expo Go can't load the native modules (ML Kit, Razorpay, speech recognition). See [docs/ANDROID_USB_TESTING.md](docs/ANDROID_USB_TESTING.md).
 
 ### 1. Database (Supabase)
 
-In the Supabase **SQL Editor**, run these files in order (the migrations are idempotent):
+In the Supabase **SQL Editor**, run these files in order. The migrations are idempotent, so running one again is safe.
 
 ```
 backend/database/supabase_schema.sql
@@ -146,6 +199,11 @@ backend/database/migrations/001_admin_tables.sql
 backend/database/migrations/002_razorpay_payment_integration.sql
 backend/database/migrations/003_cod_and_profile_photo.sql
 backend/database/migrations/004_admin_events_and_password_reset.sql
+backend/database/migrations/005_auth_sessions_and_profile.sql
+backend/database/migrations/006_location_preferences_and_dashboard.sql
+backend/database/migrations/007_admin_safety_zones.sql
+backend/database/migrations/008_guide_and_item_photos.sql
+backend/database/migrations/009_trips.sql
 ```
 
 ### 2. Backend API
@@ -155,11 +213,11 @@ cd backend
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env              # fill in SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SECRET_KEY, GROQ_API_KEY, ...
+cp .env.example .env              # fill in the values (see Environment variables)
 python app.py                     # http://localhost:5000
 ```
 
-Check it: `curl http://localhost:5000/health` → `{"status": "ok", ...}`
+Check it: `curl http://localhost:5000/health` should return `{"status": "ok", ...}`.
 
 Create your first admin account:
 
@@ -181,30 +239,34 @@ npm run dev                       # http://localhost:3000
 ```bash
 cd frontend
 npm install
-npx expo run:android              # builds and installs the dev client
-# afterwards, just: npx expo start
+APP_VARIANT=development npx expo run:android   # builds and installs "TrustTrip Dev" next to the release app
+# afterwards: npx expo start --dev-client
 ```
 
-The `development` EAS profile points the app at `http://10.0.2.2:5000` (your computer, as seen from the Android emulator). On a physical device, set `API_BASE_URL` to your computer's LAN IP. Release builds refuse plain HTTP and require an `https://` API URL.
+Point `API_BASE_URL` in `frontend/.env` at your backend. Over USB you can run `adb reverse tcp:5000 tcp:5000` and use `http://127.0.0.1:5000`, which also works when the phone is on mobile data. On the same Wi-Fi, use your computer's LAN IP. Release builds use the HTTPS Render URL from `eas.json`.
 
 ---
 
 ## Environment variables
+
+Never commit `.env` files or real keys. Set the production values in the Render, Vercel and EAS dashboards.
 
 ### Backend (`backend/.env`)
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Database access (server only; never ship to clients) |
-| `SECRET_KEY` | ✅ | Signs mobile session tokens; keep it stable |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Recommended | AI assistant and translation fallback |
+| `SECRET_KEY` | ✅ | Signs reset tokens and code hashes; keep it stable |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Recommended | AI chat, voice assistant, trip planner, translation fallback |
+| `SMS_MODE`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` | Recommended | SMS codes for password reset and phone verification through Twilio Verify (works on Twilio trial accounts) |
+| `TWILIO_PHONE_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID` | Optional | Plain SMS such as the welcome message (not available on trial accounts) |
+| `BREVO_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` | Recommended | Password-reset codes by email through Brevo's HTTPS API |
 | `RAZORPAY_MODE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Optional | Online payments (Cash on Delivery works without them) |
 | `CORS_ORIGINS` | Production | Comma-separated admin console origins |
 | `EXPO_ACCESS_TOKEN` | Optional | Only if Expo "enhanced push security" is on |
-| `SMS_MODE`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` / `TWILIO_MESSAGING_SERVICE_SID` | Optional | Password-reset and welcome SMS (`SMS_MODE=simulate` for dev) |
-| `OCR_SPACE_API_KEY` | Optional | Cloud OCR fallback for visual translation |
-| `MYMEMORY_EMAIL` | Optional | Higher MyMemory translation quota |
-| `ENVIRONMENT`, `DEBUG`, `PORT`, `TRUST_PROXY`, `REQUIRE_HTTPS_PAYMENTS`, `LOG_LEVEL`, `WEATHER_API_URL` | — | Runtime settings |
+| `OCR_SPACE_API_KEY`, `MYMEMORY_EMAIL` | Optional | Cloud OCR fallback and a higher translation quota |
+| `SMS_DEV_LOG_CODES`, `EMAIL_DEV_LOG_CODES` | Development only | Print codes in the server log instead of sending them |
+| `ENVIRONMENT`, `DEBUG`, `PORT`, `TRUST_PROXY`, `REQUIRE_HTTPS_PAYMENTS`, `LOG_LEVEL`, `PASSWORD_HASH_UPGRADE` | — | Runtime settings |
 
 ### Admin (`admin/.env`)
 
@@ -212,7 +274,7 @@ The `development` EAS profile points the app at `http://10.0.2.2:5000` (your com
 
 ### Mobile (`frontend/.env` or `eas.json` → `env`)
 
-`API_BASE_URL`, `RAZORPAY_KEY_ID` (public key ID only), `APP_NAME`, `APP_VERSION`, `REQUEST_TIMEOUT`.
+`API_BASE_URL`, `RAZORPAY_KEY_ID` (public key ID only), `APP_NAME`, `APP_VERSION`, `REQUEST_TIMEOUT`. Push notifications additionally need `GOOGLE_SERVICES_JSON` as an EAS file variable.
 
 ---
 
@@ -223,19 +285,24 @@ Production base URL: `https://trusttrip-api-r5vu.onrender.com`
 | Area | Endpoints |
 | --- | --- |
 | Health | `GET /`, `GET /health` |
-| Auth | `POST /register`, `POST /login`, `POST /auth/password-reset/request`, `POST /auth/password-reset/confirm` |
-| Profile | `GET/PUT /profile/<username>`, `POST/DELETE /profile/<username>/photo` |
+| Auth | `POST /auth/register`, `POST /auth/login`, `GET /auth/session`, `POST /auth/logout`, `POST /auth/logout-all`, `POST /auth/password/change` |
+| Password reset | `POST /auth/password-reset/request`, `/verify`, `/complete` (by `email` or `phone`) |
+| Phone verification | `POST /auth/phone/verify/request`, `POST /auth/phone/verify/confirm` |
+| Profile | `GET/PUT /profile/me`, `POST/DELETE /profile/me/photo` |
+| Location | `GET /location/search`, `GET /location/reverse`, `GET/PUT/DELETE /location/preference`, `GET /location/nearby`, `GET /location/safety-zones` |
+| Home | `GET /home/summary`, `GET /dashboard/summary` |
+| Trips | `POST /trips/plan`, `GET /trips`, `GET/PATCH/DELETE /trips/<id>` |
+| AI | `POST /api/ai/chat` (supports `voice` and `voice_language`), `POST /api/ai/clear`, `GET /api/ai/status` |
 | SOS | `POST /sos/trigger`, `GET /sos/status/<id>`, `POST /sos/cancel` |
-| Crowd | `GET /crowd/locations`, `POST /crowd/location-update`, `GET /crowd/history/<location_id>`, `GET/PUT /crowd/settings` |
-| AI | `POST /api/ai/chat`, `POST /api/ai/clear`, `GET /api/ai/status`, `POST /chatbot/message` |
+| Crowd | `GET /crowd/locations`, `POST /crowd/location-update`, `GET /crowd/history/<location_id>` |
 | Translation | `POST /translate`, `POST /ocr` |
 | Guides | `GET /guides`, `POST /select-guide`, `POST /cancel-booking`, `POST /rate-guide` |
 | Equipment & orders | `GET /equipment`, `GET /equipment/<id>`, `GET /prices`, `POST /orders/cod`, `GET /user-orders/<user_id>` |
-| Payments | `POST /api/payments/create-order`, `POST /api/payments/verify`, `POST /api/payments/failure`, `GET /api/payments/status/<order_id>`, `POST /api/payments/razorpay/webhook` |
+| Payments | `POST /api/payments/create-order`, `/verify`, `/failure`, `GET /api/payments/status/<order_id>`, `POST /api/payments/razorpay/webhook` |
 | Complaints | `POST /complaints`, `GET /complaints/user/<username>` |
-| Public info | `GET /weather?lat&lon`, `GET /facilities`, `GET /offers` |
+| Public info | `GET /weather`, `GET /facilities`, `GET /offers` |
 | Notifications & devices | `GET /api/notifications`, `PATCH /api/notifications/<id>/read`, `POST /api/notifications/read-all`, `GET /api/notifications/unread-count`, `POST /device` |
-| Admin | `/api/admin/*`: auth, stats, users, inventory, orders, payments, SOS, complaints, guides, facilities, offers, pricing, notifications, events, admins, audit logs, settings, system health |
+| Admin | `/api/admin/*`: analytics, users (with security), user map, inventory and images, orders, payments, SOS, complaints, guides and photos, guide bookings, crowd zones and people, safety zones, facilities, offers, pricing, notifications, events, admins, audit logs, settings |
 
 See [`backend/README.md`](backend/README.md) for the Razorpay payment flow in detail.
 
@@ -251,31 +318,30 @@ See [`backend/README.md`](backend/README.md) for the Razorpay payment flow in de
 | `INVENTORY_MANAGER` | Inventory and pricing |
 | `SUPPORT_MANAGER` | Users (read), complaints, SOS, notifications; can view traveler locations |
 
-Permissions are enforced by the API and mirrored in the UI (`admin/src/utils/permissions.ts`).
+Permissions are enforced by the API and mirrored in the UI (`admin/src/utils/permissions.ts`). Traveler locations (User Map, zone people lists) need `users:read`.
 
 ---
 
 ## Testing
 
 ```bash
-# Backend unit tests (no network: fake Supabase and mocked providers)
+# Backend: 225 unit tests (in-memory Supabase, mocked Groq/OSRM/Twilio/Brevo; they can never reach a live database)
 cd backend
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests
+python -m pytest -q tests
 
-# Mobile unit tests, type check and lint
+# Mobile: unit tests and type check
 cd frontend
-npm test
-npm run typecheck
-npm run lint
+npx jest
+npx tsc --noEmit
 
-# Admin build check
-cd admin && npm run build
+# Admin: type check and production build
+cd admin
+npx tsc --noEmit
+npm run build
 ```
 
 The `test_*.py` scripts in the `backend/` root are **live integration tests** that write real data. They only run with `TRUSTTRIP_LIVE_TESTS=1` and the `TEST_ADMIN_*` / `TEST_TRAVELER_*` credentials set, so point them at a separate Supabase test project.
-
-The latest feature-by-feature verification results are in [`docs/VERIFICATION_REPORT.md`](docs/VERIFICATION_REPORT.md).
 
 ---
 
@@ -285,34 +351,44 @@ Everything runs on free tiers. The full step-by-step guide is in **[DEPLOYMENT.m
 
 | Part | Host | How |
 | --- | --- | --- |
-| Database / auth / storage | Supabase | Run the SQL files above |
-| API | Render | **New → Blueprint** using `render.yaml`, then fill in the secrets |
-| Admin console | Vercel or Netlify | Root directory `admin`, preset Vite, set the `VITE_*` variables |
+| Database, auth, storage | Supabase | Run the SQL files above |
+| API | Render | Blueprint from `render.yaml`; every push to `main` redeploys automatically |
+| Admin console | Vercel | Root directory `admin`, Vite preset, `VITE_*` variables; every push to `main` redeploys |
 | Android app | Expo EAS | `eas build -p android --profile preview` (APK) or `--profile production` (AAB) |
-
-> The free Render instance sleeps after ~15 minutes idle, so the first request can take 30–50 s. Open `/health` shortly before a demo.
-
-Optional integrations (Firebase/FCM for push, Twilio for SMS, OCR.space) are covered in DEPLOYMENT.md §6.
 
 ---
 
 ## Security notes
 
-- Only the backend holds the Supabase `service_role` key, the Razorpay secret and other third-party secrets.
-- Mobile requests use signed session tokens (30-day expiry); protected routes check ownership so users can only read or change their own data.
-- Admin API access requires a Supabase JWT **and** a matching `admin_users` row, plus per-role permissions.
-- Razorpay payments are verified by signature server-side, and webhooks are verified against the raw request body.
-- Rate limits protect password reset and OCR; request bodies are capped at 5 MB.
-- **Before going public:** rotate any credentials that were ever committed to git history (see DEPLOYMENT.md §5 and the verification report), keep `RAZORPAY_MODE=test` until Razorpay KYC is complete, and restrict `CORS_ORIGINS` to your admin URL.
+- Only the backend holds the Supabase `service_role` key and third-party secrets.
+- Mobile sign-in uses opaque server-side sessions (hashed in the database, 30-day expiry, revocable from the admin console). Passwords are hashed with Argon2id, and accounts lock for 15 minutes after 5 failed attempts.
+- One-time codes (SMS or email) expire after 5 minutes, allow 5 attempts, work once and can be resent once a minute. Reset requests give the same answer whether or not the account exists.
+- The AI assistant takes the traveler's identity from the session only, so nobody can read another traveler's data through it.
+- Admin API access requires a Supabase JWT **and** a matching `admin_users` row, plus per-role permissions. Admin actions are written to the audit log.
+- Razorpay payments are verified by signature on the server, and webhooks are verified against the raw request body.
+- **Before going public:** rotate any credentials that were ever shared or committed, keep `RAZORPAY_MODE=test` until Razorpay KYC is complete, restrict `CORS_ORIGINS` to your admin URL, and upgrade Twilio from its trial.
 
 ---
 
 ## Known limitations
 
-- Remote push notifications need a Firebase `google-services.json` and an FCM V1 key in EAS before devices receive them.
-- SMS password reset needs Twilio credentials (and DLT registration for Indian numbers).
-- On-device OCR and voice input need a native build and still need wider device testing.
+- Remote push notifications need a Firebase `google-services.json` (EAS variable `GOOGLE_SERVICES_JSON`) and an FCM V1 key before phones receive them.
+- On a Twilio trial account, SMS codes only reach verified numbers. Upgrade Twilio before real users rely on SMS.
+- Reset emails are sent from a Gmail sender through Brevo and can land in spam until a custom domain is authenticated.
+- The free Render instance sleeps when idle (see above), and AI trip plans take about 30–40 seconds.
 - iOS is configured but not yet built or distributed.
+
+---
+
+## Release history
+
+| Version | Highlights |
+| --- | --- |
+| **1.3.0** | Voice AI assistant, app-aware AI chat, Your Trip planner, lavender glass redesign (app and admin), sign-in journey animation, admin User Map and crowd presence |
+| 1.2.1 | Password reset by email (Brevo), with SMS as the fallback |
+| 1.2.0 | Secure accounts and profiles, location engine, home dashboard, colour-coded safety map, admin analytics, Safety Map Manager, guide and product photos |
+| 1.1.0 | Admin notification center, visual translation, SMS password reset, push fixes |
+| 1.0.0 | First public release |
 
 ---
 
@@ -321,8 +397,8 @@ Optional integrations (Firebase/FCM for push, Twilio for SMS, OCR.space) are cov
 1. Fork the repo and create a branch: `git checkout -b feature/your-feature`
 2. Run the tests above before committing.
 3. Never commit `.env` files or real keys.
-4. Open a pull request describing the change and how you tested it.
+4. Open a pull request that describes the change and how you tested it.
 
 ---
 
-<p align="center">Made with ❤️ for safer travel in India</p>
+<p align="center">Made with 💜 for safer travel in India</p>
